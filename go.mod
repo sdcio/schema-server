@@ -4,6 +4,8 @@ go 1.26.0
 
 replace github.com/openconfig/goyang v1.6.0 => github.com/sdcio/goyang v1.6.2-2
 
+replace github.com/sdcio/sdc-protos => ../sdc-protos
+
 require (
 	github.com/dgraph-io/badger/v4 v4.9.6
 	github.com/go-logr/logr v1.4.3
