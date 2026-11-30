@@ -14,9 +14,7 @@
 
 FROM golang:1.21.4 as builder
 
-RUN apt-get update && apt-get install -y ca-certificates git-core ssh tzdata
-RUN mkdir -p -m 0700 /root/.ssh && ssh-keyscan github.com >> /root/.ssh/known_hosts
-RUN git config --global url.ssh://git@github.com/.insteadOf https://github.com/
+RUN apt-get update && apt-get install -y ca-certificates git-core tzdata
 
 ARG USERID=10000
 # add unprivileged user
@@ -28,14 +26,12 @@ RUN mkdir -p /build
 COPY go.mod go.sum /build/
 WORKDIR /build
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    --mount=type=ssh \
     go mod download
 
 ADD . /build
 WORKDIR /build
 
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    --mount=type=ssh \
     CGO_ENABLED=0 go build -ldflags="-s -w" -o schema-server .
 RUN mkdir -p /schemas
 
