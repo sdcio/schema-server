@@ -79,6 +79,7 @@ func NewSchema(ctx context.Context, sCfg *config.SchemaConfig) (*Schema, error) 
 		e := yang.ToEntry(m)
 		sc.root.Dir[e.Name] = e
 	}
+	sc.buildDeviateAnnotations()
 	log.Info("building references")
 	err = sc.buildReferencesAnnotation()
 	if err != nil {

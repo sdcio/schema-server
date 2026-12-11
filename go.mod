@@ -17,7 +17,7 @@ require (
 	github.com/openconfig/goyang v1.6.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sdcio/logger v0.0.3
-	github.com/sdcio/sdc-protos v0.0.56
+	github.com/sdcio/sdc-protos v0.0.57-0.20261120130348-fe084f2516a8
 	github.com/spf13/pflag v1.1.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
