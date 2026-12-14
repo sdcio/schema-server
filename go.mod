@@ -6,7 +6,7 @@ replace github.com/openconfig/goyang v1.6.0 => github.com/sdcio/goyang v1.6.2-2
 
 require (
 	github.com/dgraph-io/badger/v4 v4.9.6
-	github.com/go-logr/logr v1.4.3
+	github.com/go-logr/logr v1.4.4
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/mux v1.8.1
 	github.com/grpc-ecosystem/go-grpc-middleware v1.4.0
@@ -16,7 +16,7 @@ require (
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/openconfig/goyang v1.6.0
 	github.com/prometheus/client_golang v1.25.0
-	github.com/sdcio/logger v0.0.3
+	github.com/sdcio/logger v0.0.4
 	github.com/sdcio/sdc-protos v0.0.56
 	github.com/spf13/pflag v1.1.0
 	google.golang.org/grpc v1.83.2

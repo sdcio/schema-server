@@ -30,7 +30,7 @@ import (
 func Init(debug, trace bool) (logr.Logger, context.Context) {
 	slogOpts := &slog.HandlerOptions{
 		Level:       slog.LevelInfo,
-		ReplaceAttr: logf.ReplaceTimeAttr,
+		ReplaceAttr: logf.ReplaceAttr,
 	}
 	if debug {
 		slogOpts.Level = slog.Level(-logf.VDebug)
