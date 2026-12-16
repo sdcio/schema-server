@@ -2,7 +2,12 @@ module github.com/sdcio/schema-server
 
 go 1.26.0
 
-replace github.com/openconfig/goyang v1.6.0 => github.com/sdcio/goyang v1.6.2-2
+// SS-2 (pre-release): pin to GY-1 (sdcio/goyang PR #5, fix/augment-merge-collision @ 794212b)
+// so augment-merge collisions retain the losing child (Entry.Collisions/Candidates) instead of
+// silently dropping it. Local sibling checkout for dev; CI/reviewers without a local sibling
+// should use a commit pseudo-version replace instead, e.g.:
+//   go get github.com/sdcio/goyang@794212b03b407d22a1b3e65e55f032f313d6ac78
+replace github.com/openconfig/goyang v1.6.0 => github.com/sdcio/goyang v1.6.2-2.0.20260925142539-794212b03b40
 
 require (
 	github.com/dgraph-io/badger/v4 v4.9.6
@@ -18,6 +23,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sdcio/logger v0.0.3
 	github.com/sdcio/sdc-protos v0.0.56
+	github.com/sirupsen/logrus v1.4.2
 	github.com/spf13/pflag v1.1.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
@@ -48,6 +54,7 @@ require (
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.20.1 // indirect
+	github.com/konsorten/go-windows-terminal-sequences v1.0.1 // indirect
 	github.com/mailru/easyjson v0.7.7 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
