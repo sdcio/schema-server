@@ -16,57 +16,73 @@ package persiststore
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	badger "github.com/dgraph-io/badger/v4"
+	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
 	"github.com/sdcio/schema-server/pkg/config"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/store/internal/storetest"
 )
 
-// open always configures a cache, because Close needs one.
-func open(t *testing.T, path string, readOnly bool) store.Store {
+func open(t *testing.T, path string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) *persistStore {
 	t.Helper()
-	s, err := New(context.Background(), path,
-		&config.SchemaPersistStoreCacheConfig{TTL: time.Minute, Capacity: 1000, WithDescription: true}, readOnly)
+	s, err := New(context.Background(), path, cfg, readOnly)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("New() returned unexpected error: %v", err)
 	}
+	return s.(*persistStore)
+}
+
+// openEmpty returns an empty store that is closed when the test ends.
+func openEmpty(t *testing.T, cfg *config.SchemaPersistStoreCacheConfig) *persistStore {
+	t.Helper()
+	s := open(t, t.TempDir(), cfg, false)
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Errorf("Close() returned unexpected error: %v", err)
+		}
+	})
 	return s
 }
 
+func withCache() *config.SchemaPersistStoreCacheConfig {
+	return &config.SchemaPersistStoreCacheConfig{TTL: time.Hour, Capacity: 1000, WithDescription: true}
+}
+
 func TestStore(t *testing.T) {
-	s := open(t, t.TempDir(), false)
-	defer s.Close()
-	storetest.Run(t, s)
+	t.Run("with cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, withCache())) })
+	t.Run("without cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, nil)) })
 }
 
 func TestStore_Reopen(t *testing.T) {
 	path := t.TempDir()
-	s := open(t, path, false)
+	s := open(t, path, nil, false)
 	if _, err := s.CreateSchema(context.Background(), storetest.CreateRequest()); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s = open(t, path, true)
+	s = open(t, path, nil, true)
 	defer s.Close()
 	storetest.RunQueries(t, s)
 }
 
 // Stores of earlier releases must stay readable, so the keys must not change.
 func TestStore_Keys(t *testing.T) {
-	s := open(t, t.TempDir(), false)
-	defer s.Close()
+	s := openEmpty(t, nil)
 	if _, err := s.CreateSchema(context.Background(), storetest.CreateRequest()); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	err := s.(*persistStore).db.View(func(txn *badger.Txn) error {
+	err := s.db.View(func(txn *badger.Txn) error {
 		it := txn.NewIterator(badger.DefaultIteratorOptions)
 		defer it.Close()
 		for it.Rewind(); it.Valid(); it.Next() {
@@ -110,9 +126,8 @@ func TestStore_Keys(t *testing.T) {
 
 func newStore(compile store.CompileFunc) storetest.NewStore {
 	return func(t *testing.T) store.Store {
-		s := open(t, t.TempDir(), false).(*persistStore)
+		s := openEmpty(t, withCache())
 		s.compile = compile
-		t.Cleanup(func() { _ = s.Close() })
 		return s
 	}
 }
@@ -123,4 +138,125 @@ func TestStore_SmallModule(t *testing.T) {
 
 func TestStore_YangGo(t *testing.T) {
 	storetest.RunYangGo(t, newStore(storetest.CompileYangGo))
+}
+
+// writeModule writes a module with the single top level leaf "value" of the given type.
+func writeModule(t *testing.T, file, leafType string) {
+	t.Helper()
+	module := fmt.Sprintf(`module small {
+  namespace "urn:small";
+  prefix s;
+  leaf value { type %s; }
+}
+`, leafType)
+	if err := os.WriteFile(file, []byte(module), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func createSchema(t *testing.T, s store.Store, version, file string) *sdcpb.Schema {
+	t.Helper()
+	sc := &sdcpb.Schema{Name: "small", Vendor: "test", Version: version}
+	_, err := s.CreateSchema(context.Background(), &sdcpb.CreateSchemaRequest{Schema: sc, File: []string{file}})
+	if err != nil {
+		t.Fatalf("CreateSchema(%s) returned unexpected error: %v", version, err)
+	}
+	return sc
+}
+
+// leafType returns the type of the leaf "value" as the store reports it.
+func leafType(t *testing.T, s store.Store, sc *sdcpb.Schema) string {
+	t.Helper()
+	rsp, err := s.GetSchema(context.Background(), &sdcpb.GetSchemaRequest{
+		Schema: sc,
+		Path:   &sdcpb.Path{Elem: []*sdcpb.PathElem{{Name: "value"}}},
+	})
+	if err != nil {
+		t.Fatalf("GetSchema(%s) returned unexpected error: %v", sc.GetVersion(), err)
+	}
+	return rsp.GetSchema().GetField().GetType().GetType()
+}
+
+func deleteSchema(t *testing.T, s store.Store, sc *sdcpb.Schema) {
+	t.Helper()
+	if _, err := s.DeleteSchema(context.Background(), &sdcpb.DeleteSchemaRequest{Schema: sc}); err != nil {
+		t.Fatalf("DeleteSchema() returned unexpected error: %v", err)
+	}
+}
+
+func reloadSchema(t *testing.T, s store.Store, sc *sdcpb.Schema) {
+	t.Helper()
+	if _, err := s.ReloadSchema(context.Background(), &sdcpb.ReloadSchemaRequest{Schema: sc}); err != nil {
+		t.Fatalf("ReloadSchema() returned unexpected error: %v", err)
+	}
+}
+
+func TestDropKeepsSchemaWithLongerVersion(t *testing.T) {
+	tests := map[string]struct {
+		drop       func(*testing.T, store.Store, *sdcpb.Schema)
+		wantExists bool
+	}{
+		"delete": {drop: deleteSchema, wantExists: false},
+		"reload": {drop: reloadSchema, wantExists: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			s := openEmpty(t, nil)
+			file := filepath.Join(t.TempDir(), "small.yang")
+			writeModule(t, file, "string")
+			short := createSchema(t, s, "24.10.1", file)
+			long := createSchema(t, s, "24.10.10", file)
+
+			tt.drop(t, s, short)
+
+			got := s.HasSchema(store.SchemaKey{Name: "small", Vendor: "test", Version: "24.10.1"})
+			if got != tt.wantExists {
+				t.Errorf("HasSchema(24.10.1) = %t, want %t", got, tt.wantExists)
+			}
+			if got := leafType(t, s, long); got != "string" {
+				t.Errorf("leaf type in 24.10.10 = %q, want %q", got, "string")
+			}
+		})
+	}
+}
+
+func TestCloseWithoutCache(t *testing.T) {
+	s, err := New(context.Background(), t.TempDir(), nil, false)
+	if err != nil {
+		t.Fatalf("New() returned unexpected error: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Errorf("Close() returned unexpected error: %v", err)
+	}
+}
+
+func TestNoStaleAnswersFromCache(t *testing.T) {
+	tests := map[string]func(t *testing.T, s store.Store, sc *sdcpb.Schema, file string){
+		"delete and create": func(t *testing.T, s store.Store, sc *sdcpb.Schema, file string) {
+			deleteSchema(t, s, sc)
+			createSchema(t, s, sc.GetVersion(), file)
+		},
+		"reload": func(t *testing.T, s store.Store, sc *sdcpb.Schema, _ string) {
+			reloadSchema(t, s, sc)
+		},
+	}
+	for name, replace := range tests {
+		t.Run(name, func(t *testing.T) {
+			s := openEmpty(t, &config.SchemaPersistStoreCacheConfig{TTL: time.Hour, Capacity: 10})
+			file := filepath.Join(t.TempDir(), "small.yang")
+			writeModule(t, file, "string")
+			sc := createSchema(t, s, "1.0", file)
+			// fills the cache
+			if got := leafType(t, s, sc); got != "string" {
+				t.Fatalf("leaf type = %q, want %q", got, "string")
+			}
+
+			writeModule(t, file, "boolean")
+			replace(t, s, sc, file)
+
+			if got := leafType(t, s, sc); got != "boolean" {
+				t.Errorf("leaf type = %q, want %q", got, "boolean")
+			}
+		})
+	}
 }

@@ -54,12 +54,13 @@ func NewSchema(ctx context.Context, sCfg *config.SchemaConfig) (*Schema, error) 
 		modules: yang.NewModules(),
 	}
 	now := time.Now()
-	var err error
-	sCfg.Files, err = findYangFiles(sCfg.Files)
+	files, err := findYangFiles(sCfg.Files)
 	if err != nil {
 		sc.status = "failed"
 		return sc, err
 	}
+	// Reload shares the config with the schema it replaces, keep it intact on errors
+	sCfg.Files = files
 	err = sc.readYANGFiles()
 	if err != nil {
 		sc.status = "failed"
