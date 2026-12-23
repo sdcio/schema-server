@@ -80,3 +80,9 @@ Random lookups in today's store, SR OS 25.7.R1, 55,000 paths, no cache in front:
 |---|---|---|---|
 | 1 | 73,000 | 11 us | 48 us |
 | 8 | 231,000 | 12 us | 0.5 ms |
+
+## Settled during the implementation
+
+- **Import of a revision that is not there:** the referenced revision is used if it is available, otherwise the newest one, with a warning.
+- **Leafrefs from an imported type:** a leaf of an implemented module whose type comes from another module, such as `if:interface-ref`, promotes the module that the path refers to. `excludes` can prevent it.
+- **Bugs of the stores** that are not caused by the compiler are fixed on `main`.
