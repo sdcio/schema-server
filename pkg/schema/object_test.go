@@ -24,6 +24,7 @@ import (
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
 	"github.com/sdcio/schema-server/pkg/config"
+	"github.com/sdcio/schema-server/pkg/yangschema"
 )
 
 func TestSchema_BuildPath(t *testing.T) {
@@ -461,7 +462,18 @@ func TestSchema_BuildPath(t *testing.T) {
 				t.Errorf("%s: failed to create schema", err)
 			}
 			t.Logf("%s: schema parsed", tt.name)
+			withYangGo, err := yangschema.Compile(context.Background(), tt.fields.config)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for _, ti := range tt.testItems {
+				// first, because BuildPath can change its arguments
+				got, err := withYangGo.ToPath(ti.args.pe)
+				if (err != nil) != ti.wantErr {
+					t.Errorf("%s: ToPath() with yang-go error = %v, wantErr %v", ti.name, err, ti.wantErr)
+				} else if !ti.wantErr && !comparePaths(got, ti.want) {
+					t.Errorf("%s: ToPath() with yang-go = %v, want %v", ti.name, got, ti.want)
+				}
 				if err := sc.BuildPath(ti.args.pe, ti.args.p); (err != nil) != ti.wantErr {
 					t.Errorf("Schema.BuildPath() error = %v, wantErr %v", err, ti.wantErr)
 					return

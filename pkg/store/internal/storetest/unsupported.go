@@ -168,15 +168,20 @@ func checkModuleName(t *testing.T, s store.Store, path, want string) {
 
 func checkUnsupported(t *testing.T, s store.Store, path string) {
 	t.Helper()
-	got, err := Get(s, path)
+	_, err := Get(s, path)
+	checkUnsupportedError(t, "GetSchema("+path+")", err)
+}
+
+func checkUnsupportedError(t *testing.T, call string, err error) {
+	t.Helper()
 	switch {
 	case err == nil:
-		t.Errorf("GetSchema(%q) = %v, want an error", path, got)
+		t.Errorf("%s succeeded, want an error", call)
 	case !strings.Contains(err.Error(), "the device does not support") || status.Code(err) != codes.InvalidArgument:
-		t.Errorf("GetSchema(%q) error = %v, want one that says that the device does not support it", path, err)
+		t.Errorf("%s error = %v, want one that says that the device does not support it", call, err)
 	case strings.Contains(err.Error(), "not found"):
 		// config-server takes that for an unknown datastore
-		t.Errorf("GetSchema(%q) error = %v, must not have the text \"not found\"", path, err)
+		t.Errorf("%s error = %v, must not have the text \"not found\"", call, err)
 	}
 }
 

@@ -117,6 +117,17 @@ func (sc *Schema) children(p parent) iter.Seq[yang.Node] {
 	}
 }
 
+// keys returns the keys of n that clients see, in the order of the key statement.
+func (sc *Schema) keys(n *yang.List) iter.Seq[*yang.Leaf] {
+	return func(yield func(*yang.Leaf) bool) {
+		for key := range n.Keys() {
+			if sc.visible(key) && !yield(key) {
+				return
+			}
+		}
+	}
+}
+
 // child returns the one of children with this name. If it is nil, unsupported
 // tells whether the device does not support the node.
 func (sc *Schema) child(p parent, name string) (child yang.Node, unsupported bool) {

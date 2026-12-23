@@ -28,6 +28,7 @@ import (
 
 func TestStore(t *testing.T) {
 	storetest.Run(t, New())
+	t.Run("yang-go", func(t *testing.T) { storetest.Run(t, New(store.WithCompiler(storetest.CompileYangGo))) })
 }
 
 func newStore(compile store.CompileFunc) storetest.NewStore {
@@ -47,6 +48,11 @@ func TestStore_SmallModule(t *testing.T) {
 
 func TestStore_Types(t *testing.T) {
 	storetest.RunTypes(t, newStore(store.Compile))
+}
+
+func TestStore_Paths(t *testing.T) {
+	t.Run("goyang", func(t *testing.T) { storetest.RunPaths(t, newStore(store.Compile), false) })
+	t.Run("yang-go", func(t *testing.T) { storetest.RunYangGoPaths(t, newStore(storetest.CompileYangGo), false) })
 }
 
 func TestStore_YangGo(t *testing.T) {

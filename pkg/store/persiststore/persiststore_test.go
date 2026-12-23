@@ -59,6 +59,9 @@ func withCache() *config.SchemaPersistStoreCacheConfig {
 func TestStore(t *testing.T) {
 	t.Run("with cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, withCache())) })
 	t.Run("without cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, nil)) })
+	t.Run("yang-go", func(t *testing.T) {
+		storetest.Run(t, openEmpty(t, withCache(), store.WithCompiler(storetest.CompileYangGo)))
+	})
 }
 
 func TestStore_Reopen(t *testing.T) {
@@ -164,6 +167,11 @@ func TestStore_SmallModule(t *testing.T) {
 
 func TestStore_Types(t *testing.T) {
 	storetest.RunTypes(t, newStore(store.Compile))
+}
+
+func TestStore_Paths(t *testing.T) {
+	t.Run("goyang", func(t *testing.T) { storetest.RunPaths(t, newStore(store.Compile), true) })
+	t.Run("yang-go", func(t *testing.T) { storetest.RunYangGoPaths(t, newStore(storetest.CompileYangGo), true) })
 }
 
 func TestStore_YangGo(t *testing.T) {

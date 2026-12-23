@@ -55,10 +55,8 @@ func (sc *Schema) containerSchema(n *yang.Container, withDesc bool) *sdcpb.Conta
 
 func (sc *Schema) listSchema(n *yang.List, withDesc bool) *sdcpb.ContainerSchema {
 	c := sc.branchSchema(n, withDesc)
-	for key := range n.Keys() {
-		if sc.visible(key) {
-			c.Keys = append(c.Keys, sc.leafSchema(key, withDesc))
-		}
+	for key := range sc.keys(n) {
+		c.Keys = append(c.Keys, sc.leafSchema(key, withDesc))
 	}
 	c.MinElements = n.MinElements()
 	c.MaxElements = maxElements(n.MaxElements())

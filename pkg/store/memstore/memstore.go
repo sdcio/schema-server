@@ -218,7 +218,7 @@ func (s *memStore) ToPath(ctx context.Context, req *sdcpb.ToPathRequest) (*sdcpb
 	}
 	p, err := sc.ToPath(req.GetPathElement())
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "%v", err)
+		return nil, pathError(err)
 	}
 	rsp := &sdcpb.ToPathResponse{
 		Path: p,
@@ -247,7 +247,7 @@ func (s *memStore) ExpandPath(ctx context.Context, req *sdcpb.ExpandPathRequest)
 	}
 	paths, err := sc.ExpandPath(req.GetPath(), req.GetDataType())
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "%v", err)
+		return nil, pathError(err)
 	}
 	if req.GetXpath() {
 		xpaths := make([]string, 0, len(paths))
@@ -264,6 +264,15 @@ func (s *memStore) ExpandPath(ctx context.Context, req *sdcpb.ExpandPathRequest)
 		Path: paths,
 	}
 	return rsp, nil
+}
+
+// pathError keeps the code of an error that has one, such as that for a node that
+// the device does not support.
+func pathError(err error) error {
+	if _, ok := status.FromError(err); ok {
+		return err
+	}
+	return status.Errorf(codes.Internal, "%v", err)
 }
 
 func (s *memStore) LoadSchema(ctx context.Context, cfg *config.SchemaConfig) error {

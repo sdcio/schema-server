@@ -15,7 +15,6 @@
 package yangschema
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -32,41 +31,35 @@ func (sc *Schema) Elem(path *sdcpb.Path, withDesc bool) (*sdcpb.SchemaElem, erro
 	if len(names) == 0 {
 		return containerElem(sc.rootSchema()), nil
 	}
-	prefix, _, qualified := strings.Cut(names[0], ":")
-	modules := sc.modules
-	if qualified {
-		modules = sc.modulesOf(prefix)
-	}
-	unsupported := false
-	for _, m := range modules {
-		n, hidden := sc.findNode(m, names)
-		if n != nil {
-			return sc.nodeElem(n, withDesc), nil
+	nodes, err := sc.findPath(sc.modulesFor(names[0]), names)
+	if err != nil {
+		// a node wins over a module of the same name
+		if m := sc.module(names[0]); m != nil && len(names) == 1 {
+			return containerElem(sc.moduleSchema(m, withDesc)), nil
 		}
-		unsupported = unsupported || hidden
+		return nil, err
 	}
-	// a node wins over a module of the same name
-	if len(names) == 1 && !qualified {
-		for _, m := range modules {
-			if m.Name() == names[0] {
-				return containerElem(sc.moduleSchema(m, withDesc)), nil
-			}
+	return sc.nodeElem(nodes[len(nodes)-1], withDesc), nil
+}
+
+// module returns the module with this name, or nil.
+func (sc *Schema) module(name string) *yang.Module {
+	for _, m := range sc.modules {
+		if m.Name() == name {
+			return m
 		}
 	}
-	if unsupported {
-		return nil, UnsupportedError(strings.Join(names, "/"))
-	}
-	return nil, fmt.Errorf("schema entry %q not found", strings.Join(names, "/"))
+	return nil
 }
 
 // modulesOf returns the module with this name, or else those with this prefix,
 // which need not be unique.
 func (sc *Schema) modulesOf(prefix string) []*yang.Module {
+	if m := sc.module(prefix); m != nil {
+		return []*yang.Module{m}
+	}
 	var modules []*yang.Module
 	for _, m := range sc.modules {
-		if m.Name() == prefix {
-			return []*yang.Module{m}
-		}
 		if m.Prefix() == prefix {
 			modules = append(modules, m)
 		}
@@ -74,23 +67,55 @@ func (sc *Schema) modulesOf(prefix string) []*yang.Module {
 	return modules
 }
 
-// findNode returns the node at names below p. If it is nil, unsupported tells
-// whether the device does not support it or a node around it. The function ignores
+// modulesFor returns the modules that can have the first name of a path.
+func (sc *Schema) modulesFor(first string) []*yang.Module {
+	if prefix, _, qualified := strings.Cut(first, ":"); qualified {
+		return sc.modulesOf(prefix)
+	}
+	return sc.modules
+}
+
+// findPath returns the nodes at names, from the first of modules that has them
+// all. With an error it returns the most that one module has.
+func (sc *Schema) findPath(modules []*yang.Module, names []string) ([]yang.Node, error) {
+	var longest []yang.Node
+	unsupported := false
+	for _, m := range modules {
+		nodes, hidden := sc.findNodes(m, names)
+		if len(nodes) == len(names) {
+			return nodes, nil
+		}
+		if len(nodes) > len(longest) {
+			longest = nodes
+		}
+		unsupported = unsupported || hidden
+	}
+	if unsupported {
+		return longest, UnsupportedError(strings.Join(names, "/"))
+	}
+	return longest, notFound(names)
+}
+
+// findNodes returns the nodes at names below p, as far as they exist. If the device
+// does not support the next one, unsupported is true. The function ignores
 // prefixes, as clients can send those that only the file with a leafref knows.
-func (sc *Schema) findNode(p parent, names []string) (n yang.Node, unsupported bool) {
-	name := names[0]
-	if _, local, ok := strings.Cut(name, ":"); ok {
-		name = local
+func (sc *Schema) findNodes(p parent, names []string) (nodes []yang.Node, unsupported bool) {
+	for _, name := range names {
+		if p == nil {
+			return nodes, false
+		}
+		if _, local, ok := strings.Cut(name, ":"); ok {
+			name = local
+		}
+		n, unsupported := sc.child(p, name)
+		if n == nil {
+			return nodes, unsupported
+		}
+		nodes = append(nodes, n)
+		// nil if n has no children
+		p, _ = n.(yang.BranchNode)
 	}
-	n, unsupported = sc.child(p, name)
-	if n == nil || len(names) == 1 {
-		return n, unsupported
-	}
-	branch, ok := n.(yang.BranchNode)
-	if !ok {
-		return nil, false
-	}
-	return sc.findNode(branch, names[1:])
+	return nodes, false
 }
 
 // Walk calls fn for the root, the modules and all nodes, parents first.
