@@ -1,0 +1,91 @@
+module small {
+  yang-version 1.1;
+  namespace "urn:small";
+  prefix s;
+
+  import small-types {
+    prefix t;
+  }
+
+  leaf top {
+    type string;
+  }
+
+  // Has the name of the module, which needs a special lookup.
+  container small {
+    leaf inner {
+      type string;
+    }
+  }
+
+  container box {
+    description
+      "First line.
+       Second line.";
+    must "name" {
+      error-message "a box needs a name";
+    }
+    leaf name {
+      type string {
+        length "1..10";
+        pattern "[a-z]+";
+      }
+      mandatory true;
+      description "The name.";
+    }
+    leaf temperature {
+      type int8 {
+        range "-5..5 | 7";
+      }
+      default "1";
+    }
+    leaf pet {
+      type identityref {
+        base t:animal;
+      }
+    }
+    leaf-list tag {
+      type string;
+      ordered-by user;
+    }
+    list entry {
+      key "b a";
+      leaf a {
+        type string;
+      }
+      leaf b {
+        type union {
+          type uint8;
+          type string;
+        }
+      }
+      anydata blob;
+    }
+    choice shape {
+      case round {
+        leaf radius {
+          type uint8;
+        }
+        leaf colour {
+          type string;
+        }
+      }
+      case square {
+        leaf side {
+          type uint8;
+        }
+        anyxml paint;
+      }
+    }
+    leaf first {
+      type leafref {
+        path "../name";
+      }
+    }
+    leaf second {
+      type leafref {
+        path "../name";
+      }
+    }
+  }
+}

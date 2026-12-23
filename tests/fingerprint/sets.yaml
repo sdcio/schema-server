@@ -1,0 +1,83 @@
+# The sets of models with a baseline. The paths are relative to the directory
+# with all models, see README.md. Files, directories and excludes are those of
+# the example Schema resources of config-server, where there is one.
+
+- name: srlinux-24.3.1-native
+  vendor: srl.nokia.sdcio.dev
+  version: 24.3.1
+  files:
+    - srlinux/srl_nokia/models
+  directories:
+    - srlinux/ietf
+    - srlinux/openconfig/extensions
+    - srlinux/openconfig/openconfig-extensions.yang
+  excludes:
+    - .*tools.*
+
+- name: srlinux-24.3.1-openconfig
+  vendor: srl.nokia.sdcio.dev
+  version: 24.3.1-openconfig
+  files:
+    - srlinux/openconfig
+  directories:
+    - srlinux/ietf
+    - srlinux/iana
+
+- name: srlinux-25.10.3-native
+  vendor: srl.nokia.sdcio.dev
+  version: 25.10.3
+  files:
+    - srlinux-25.10/srl_nokia/models
+  directories:
+    - srlinux-25.10/ietf
+    - srlinux-25.10/openconfig/extensions
+    - srlinux-25.10/openconfig/openconfig-extensions.yang
+  excludes:
+    - .*tools.*
+
+- name: sros-25.7.R1
+  vendor: sros.nokia.sdcio.dev
+  version: 25.7.R1
+  files:
+    - sros/nokia-combined
+  directories:
+    - sros/ietf
+    - sros/nokia-sros-yang-extensions.yang
+
+- name: junos-24.2R1.17
+  vendor: junos.juniper.sdcio.dev
+  version: 24.2R1.17
+  files:
+    - junos/junos/conf
+  directories:
+    - junos/common
+
+- name: eos-4.31.1F
+  vendor: eos.arista.sdcio.dev
+  version: 4.31.1F
+  files:
+    - eos/release/openconfig/models
+    - eos/experimental/eos/models
+    - eos/openconfig/public
+    - standard/ietf/RFC/ietf-inet-types.yang
+    - standard/ietf/RFC/ietf-yang-types.yang
+    - arista-yang-patch/EOS-4.31.1F/release/openconfig/models
+  directories:
+    - standard/ietf/RFC
+  excludes:
+    - arista-acl-notsupported-deviations.yang
+    - arista-bfd-notsupported-deviations.yang
+    - arista-defined-sets-notsupported-deviations.yang
+    - arista-interfaces-notsupported-deviations.yang
+    - arista-keychain-notsupported-deviations.yang
+    - arista-lacp-notsupported-deviations.yang
+    - arista-lldp-notsupported-deviations.yang
+    - arista-macsec-notsupported-deviations.yang
+    - arista-network-instance-notsupported-deviations.yang
+    - arista-platform-notsupported-deviations.yang
+    - arista-qos-notsupported-deviations.yang
+    - arista-sampling-notsupported-deviations.yang
+    - arista-spanning-tree-notsupported-deviations.yang
+    - arista-system-notsupported-deviations.yang
+    - arista-telemetry-notsupported-deviations.yang
+    - arista-terminal-device-notsupported-deviations.yang
