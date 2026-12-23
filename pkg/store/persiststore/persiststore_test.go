@@ -159,6 +159,18 @@ func TestStore_WhileLoading(t *testing.T) {
 	}
 }
 
+func TestDeleteSchema_UnknownLeavesNoLock(t *testing.T) {
+	s := openEmpty(t, nil)
+	_, err := s.DeleteSchema(context.Background(), &sdcpb.DeleteSchemaRequest{Schema: storetest.Schema()})
+	if err == nil {
+		t.Error("DeleteSchema() of an unknown schema has no error")
+	}
+	s.changes.Range(func(key, _ any) bool {
+		t.Errorf("lock for %v is kept", key)
+		return true
+	})
+}
+
 func TestStore_Rules(t *testing.T) {
 	storetest.RunRules(t, newStore)
 }

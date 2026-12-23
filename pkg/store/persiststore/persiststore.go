@@ -306,9 +306,15 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
 	schemaKey := store.SchemaKey{Name: reqSchema.Name, Vendor: reqSchema.Vendor, Version: reqSchema.Version}
-	defer s.lockSchema(schemaKey)()
+	notFound := status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
+	// lockSchema keeps an entry for each key, so names from clients must not reach it
 	if !s.HasSchema(schemaKey) {
-		return nil, status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
+		return nil, notFound
+	}
+	defer s.lockSchema(schemaKey)()
+	// someone else can have deleted it while this waited
+	if !s.HasSchema(schemaKey) {
+		return nil, notFound
 	}
 	if err := s.removeSchema(schemaKey); err != nil {
 		return nil, err

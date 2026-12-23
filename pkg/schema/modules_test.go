@@ -260,6 +260,21 @@ func TestNewSchema_ImportOfMissingRevision(t *testing.T) {
 	}
 }
 
+func TestNewSchema_LinkToDirectory(t *testing.T) {
+	dir, link := t.TempDir(), filepath.Join(t.TempDir(), "link")
+	write(t, dir, "m.yang", module("m", ""))
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := NewSchema(context.Background(), &config.SchemaConfig{Files: []string{link}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sc.modules) != 1 {
+		t.Errorf("got %d modules, want 1", len(sc.modules))
+	}
+}
+
 // The same file can be configured by several paths. It is excluded only if all
 // of them are, because the user lists it by the other one.
 func TestNewSchema_ExcludeOnePathOfAFile(t *testing.T) {

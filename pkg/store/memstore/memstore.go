@@ -165,7 +165,17 @@ func (s *memStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchemaRequ
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "unknown schema %v", reqSchema)
 	}
-	if err := s.LoadSchema(ctx, sc.Config()); err != nil {
+	err := s.loader.Load(ctx, sc.Config(), func(sc store.CompiledSchema) error {
+		s.ms.Lock()
+		defer s.ms.Unlock()
+		// it can be deleted while it compiles
+		if _, ok := s.schemas[store.Key(sc)]; !ok {
+			return status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
+		}
+		s.schemas[store.Key(sc)] = sc
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &sdcpb.ReloadSchemaResponse{}, nil

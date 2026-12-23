@@ -105,6 +105,10 @@ func excludeFunc(excludes []string) (func(file string) bool, error) {
 func expandFiles(files []string) ([]string, error) {
 	expanded := make([]string, 0, len(files))
 	for _, file := range files {
+		// WalkDir does not follow a link to a directory, except with a separator at the end
+		if fi, err := os.Stat(file); err == nil && fi.IsDir() && !os.IsPathSeparator(file[len(file)-1]) {
+			file += string(filepath.Separator)
+		}
 		err := filepath.WalkDir(file, func(name string, _ fs.DirEntry, err error) error {
 			if err != nil || filepath.Ext(name) != ".yang" {
 				return err

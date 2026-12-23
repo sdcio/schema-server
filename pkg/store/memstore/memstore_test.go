@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/sdcio/schema-server/pkg/config"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/store/internal/storetest"
 	"github.com/sdcio/schema-server/pkg/utils"
@@ -40,6 +41,33 @@ func newStore(*testing.T) store.Store { return New() }
 func TestStore_WhileLoading(t *testing.T) {
 	gate := storetest.NewGate(false)
 	storetest.RunWhileLoading(t, New(store.WithCompiler(gate.Compile), store.WithMaxParallelLoads(1)), gate)
+}
+
+func TestReloadSchema_DeletedWhileItCompiles(t *testing.T) {
+	ctx := context.Background()
+	var s store.Store
+	compiled := 0
+	s = New(store.WithCompiler(func(ctx context.Context, cfg *config.SchemaConfig) (store.CompiledSchema, error) {
+		if compiled++; compiled == 2 {
+			if _, err := s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{Schema: storetest.Schema()}); err != nil {
+				t.Error(err)
+			}
+		}
+		return store.Compile(ctx, cfg)
+	}))
+	if _, err := s.CreateSchema(ctx, storetest.CreateRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReloadSchema(ctx, &sdcpb.ReloadSchemaRequest{Schema: storetest.Schema()}); err == nil {
+		t.Error("ReloadSchema() has no error for a deleted schema")
+	}
+	list, err := s.ListSchema(ctx, &sdcpb.ListSchemaRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.GetSchema()) != 0 {
+		t.Errorf("the deleted schema is back: %v", list.GetSchema())
+	}
 }
 
 func TestStore_Rules(t *testing.T) {
