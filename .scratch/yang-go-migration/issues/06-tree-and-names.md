@@ -9,6 +9,7 @@
 **Status:** ready-for-agent
 
 - [ ] A node from a grouping of another module has the module name and prefix of the module that uses the grouping
+- [ ] Keys are in the order of the `key` statement; `ToPath` depends on it and the fingerprint does not compare it
 - [ ] The elements of a case include the data nodes of inner choices
 - [ ] If several modules add the same name, the node of the parent's module wins, then the first by module name, with `ietf` and `iana` last, and a warning is logged
 - [ ] What is returned for anydata and anyxml nodes is the same as today, or the difference is noted for ticket 13
