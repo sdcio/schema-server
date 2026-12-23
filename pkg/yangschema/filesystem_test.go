@@ -25,7 +25,7 @@ import (
 
 func TestModelFS(t *testing.T) {
 	dir := t.TempDir()
-	for _, file := range []string{"files/a.yang", "files/hidden.yang", "dir/sub/b.yang", "dir/c.yang", "hidden/d.yang"} {
+	for _, file := range []string{"files/a.yang", "files/beside.yang", "files/README", "files/sub/hidden.yang", "dir/sub/b.yang", "dir/c.yang", "hidden/d.yang"} {
 		file = filepath.Join(dir, file)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
@@ -57,23 +57,24 @@ func TestModelFS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{root + "/dir/c.yang", root + "/dir/sub/b.yang", root + "/files/a.yang"}
+	want := []string{root + "/dir/c.yang", root + "/dir/sub/b.yang", root + "/files/a.yang", root + "/files/beside.yang"}
 	if !slices.Equal(got, want) {
 		t.Errorf("files = %q, want %q", got, want)
 	}
 	if err := fstest.TestFS(fsys, want...); err != nil {
 		t.Error(err)
 	}
-	for _, name := range []string{"/files/hidden.yang", "/hidden", "/hidden/d.yang"} {
+	for _, name := range []string{"/files/README", "/files/sub", "/files/sub/hidden.yang", "/hidden", "/hidden/d.yang"} {
 		if _, err := fs.Stat(fsys, root+name); err == nil {
 			t.Errorf("%s is visible", name)
 		}
 	}
 
 	for name, want := range map[string]string{
-		root + "/files/a.yang":   "files/a.yang",
-		root + "/dir/c.yang":     c,
-		root + "/dir/sub/b.yang": filepath.Join(dir, "dir", "sub", "b.yang"),
+		root + "/files/a.yang":      "files/a.yang",
+		root + "/files/beside.yang": "files/beside.yang",
+		root + "/dir/c.yang":        c,
+		root + "/dir/sub/b.yang":    filepath.Join(dir, "dir", "sub", "b.yang"),
 	} {
 		if got := fsys.userPath(name); got != want {
 			t.Errorf("userPath(%q) = %q, want %q", name, got, want)

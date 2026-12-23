@@ -27,8 +27,9 @@ import (
 	"time"
 )
 
-// modelFS shows yang-go only the configured files and directories, because
-// yang-go searches its file system for submodules.
+// modelFS shows yang-go only the configured files and directories, and the YANG
+// files directly beside a configured file. The directory of a file is a search
+// path, but what is below it can be a whole home directory.
 //
 // A name in it is the absolute path without the leading slash. A file that is
 // configured twice, such as by its name and by its directory, therefore has only
@@ -40,6 +41,8 @@ type modelFS struct {
 	dirs  map[string]string
 	// the directories above files and dirs, with their entries by name
 	parents map[string]map[string]fs.DirEntry
+	// the configured directories and those of the configured files
+	searchPaths []string
 }
 
 // newModelFS fails if a file or directory does not exist. An entry of dirs can
@@ -50,6 +53,7 @@ func newModelFS(files, dirs []string) (*modelFS, error) {
 		dirs:    map[string]string{},
 		parents: map[string]map[string]fs.DirEntry{".": {}},
 	}
+	beside := map[string]string{}
 	for _, configured := range slices.Concat(files, dirs) {
 		name, err := fsPath(configured)
 		if err != nil {
@@ -62,6 +66,8 @@ func newModelFS(files, dirs []string) (*modelFS, error) {
 		names := fsys.files
 		if fi.IsDir() {
 			names = fsys.dirs
+		} else if dir := path.Dir(name); beside[dir] == "" {
+			beside[dir] = filepath.Dir(configured)
 		}
 		if _, ok := names[name]; ok {
 			continue
@@ -69,7 +75,37 @@ func newModelFS(files, dirs []string) (*modelFS, error) {
 		names[name] = configured
 		fsys.addToParents(name, fs.FileInfoToDirEntry(fi))
 	}
+	fsys.searchPaths = slices.Collect(maps.Keys(fsys.dirs))
+	for dir, configured := range beside {
+		if _, ok := fsys.dirs[dir]; ok {
+			continue
+		}
+		fsys.searchPaths = append(fsys.searchPaths, dir)
+		if _, ok := fsys.configured(dir); !ok {
+			fsys.addFilesIn(dir, configured)
+		}
+	}
+	slices.Sort(fsys.searchPaths)
 	return fsys, nil
+}
+
+// addFilesIn adds the YANG files directly in dir, which the user wrote as
+// configured. What cannot be read is left out, because nobody asked for it.
+func (fsys *modelFS) addFilesIn(dir, configured string) {
+	entries, _ := os.ReadDir(osPath(dir))
+	for _, entry := range entries {
+		name := path.Join(dir, entry.Name())
+		if _, ok := fsys.files[name]; ok || path.Ext(name) != ".yang" {
+			continue
+		}
+		// not the entry, because it can be a link to a file
+		fi, err := os.Stat(osPath(name))
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		fsys.files[name] = filepath.Join(configured, entry.Name())
+		fsys.addToParents(name, fs.FileInfoToDirEntry(fi))
+	}
 }
 
 func (fsys *modelFS) addToParents(name string, entry fs.DirEntry) {

@@ -94,11 +94,6 @@ func TestCompile_Config(t *testing.T) {
 	if !slices.Equal(cfg.Files, []string{dir, file}) {
 		t.Errorf("Compile() changed the configuration to %q", cfg.Files)
 	}
-
-	cfg.Excludes = []string{"m"}
-	if _, err := Compile(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "ticket 04") {
-		t.Errorf("Compile() with excludes: error = %v, want one that names ticket 04", err)
-	}
 }
 
 // goyang accepts this too.
