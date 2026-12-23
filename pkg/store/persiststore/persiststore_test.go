@@ -59,9 +59,6 @@ func withCache() *config.SchemaPersistStoreCacheConfig {
 func TestStore(t *testing.T) {
 	t.Run("with cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, withCache())) })
 	t.Run("without cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, nil)) })
-	t.Run("yang-go", func(t *testing.T) {
-		storetest.Run(t, openEmpty(t, withCache(), store.WithCompiler(storetest.CompileYangGo)))
-	})
 }
 
 func TestStore_Reopen(t *testing.T) {
@@ -80,7 +77,7 @@ func TestStore_Reopen(t *testing.T) {
 
 func TestStore_ReopenUnsupported(t *testing.T) {
 	path := t.TempDir()
-	s := open(t, path, nil, false, store.WithCompiler(storetest.CompileYangGo))
+	s := open(t, path, nil, false)
 	storetest.CreateUnsupported(t, s)
 	want := dbKeys(t, s)
 	if err := s.Close(); err != nil {
@@ -144,11 +141,7 @@ func TestStore_Keys(t *testing.T) {
 	}
 }
 
-func newStore(compile store.CompileFunc) storetest.NewStore {
-	return func(t *testing.T) store.Store {
-		return openEmpty(t, withCache(), store.WithCompiler(compile))
-	}
-}
+func newStore(t *testing.T) store.Store { return openEmpty(t, withCache()) }
 
 func TestStore_WhileLoading(t *testing.T) {
 	for name, whileSaving := range map[string]bool{"compile": false, "save": true} {
@@ -161,21 +154,12 @@ func TestStore_WhileLoading(t *testing.T) {
 	}
 }
 
-func TestStore_SmallModule(t *testing.T) {
-	storetest.RunSmallModule(t, newStore(store.Compile))
-}
-
-func TestStore_Types(t *testing.T) {
-	storetest.RunTypes(t, newStore(store.Compile))
+func TestStore_Rules(t *testing.T) {
+	storetest.RunRules(t, newStore)
 }
 
 func TestStore_Paths(t *testing.T) {
-	t.Run("goyang", func(t *testing.T) { storetest.RunPaths(t, newStore(store.Compile), true) })
-	t.Run("yang-go", func(t *testing.T) { storetest.RunYangGoPaths(t, newStore(storetest.CompileYangGo), true) })
-}
-
-func TestStore_YangGo(t *testing.T) {
-	storetest.RunYangGo(t, newStore(storetest.CompileYangGo))
+	storetest.RunPaths(t, newStore, true)
 }
 
 // writeModule writes a module with the single top level leaf "value" of the given type.

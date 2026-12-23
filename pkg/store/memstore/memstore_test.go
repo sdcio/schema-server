@@ -28,45 +28,26 @@ import (
 
 func TestStore(t *testing.T) {
 	storetest.Run(t, New())
-	t.Run("yang-go", func(t *testing.T) { storetest.Run(t, New(store.WithCompiler(storetest.CompileYangGo))) })
 }
 
-func newStore(compile store.CompileFunc) storetest.NewStore {
-	return func(*testing.T) store.Store {
-		return New(store.WithCompiler(compile))
-	}
-}
+func newStore(*testing.T) store.Store { return New() }
 
 func TestStore_WhileLoading(t *testing.T) {
 	gate := storetest.NewGate(false)
 	storetest.RunWhileLoading(t, New(store.WithCompiler(gate.Compile), store.WithMaxParallelLoads(1)), gate)
 }
 
-func TestStore_SmallModule(t *testing.T) {
-	storetest.RunSmallModule(t, newStore(store.Compile))
-}
-
-func TestStore_Types(t *testing.T) {
-	storetest.RunTypes(t, newStore(store.Compile))
+func TestStore_Rules(t *testing.T) {
+	storetest.RunRules(t, newStore)
 }
 
 func TestStore_Paths(t *testing.T) {
-	t.Run("goyang", func(t *testing.T) { storetest.RunPaths(t, newStore(store.Compile), false) })
-	t.Run("yang-go", func(t *testing.T) { storetest.RunYangGoPaths(t, newStore(storetest.CompileYangGo), false) })
+	storetest.RunPaths(t, newStore, false)
 }
 
-func TestStore_YangGo(t *testing.T) {
-	storetest.RunYangGo(t, newStore(storetest.CompileYangGo))
-}
-
-// Reload compiles the configuration of the schema that it replaces, so neither
-// compiler may spoil it.
+// Reload compiles the configuration of the schema that it replaces, so the
+// compiler may not spoil it.
 func TestReloadSchemaAfterFailedReload(t *testing.T) {
-	t.Run("goyang", func(t *testing.T) { testReloadAfterFailedReload(t, newStore(store.Compile)) })
-	t.Run("yang-go", func(t *testing.T) { testReloadAfterFailedReload(t, newStore(storetest.CompileYangGo)) })
-}
-
-func testReloadAfterFailedReload(t *testing.T, newStore storetest.NewStore) {
 	ctx := context.Background()
 	file := filepath.Join(t.TempDir(), "small.yang")
 	writeModule := func() {
@@ -78,7 +59,7 @@ func testReloadAfterFailedReload(t *testing.T, newStore storetest.NewStore) {
 	}
 	writeModule()
 
-	s := newStore(t)
+	s := New()
 	sc := &sdcpb.Schema{Name: "small", Vendor: "test", Version: "1.0"}
 	if _, err := s.CreateSchema(ctx, &sdcpb.CreateSchemaRequest{Schema: sc, File: []string{file}}); err != nil {
 		t.Fatalf("CreateSchema() returned unexpected error: %v", err)

@@ -76,12 +76,10 @@ const (
 	strType   = `type: "string" type_name: "string"`
 )
 
-// RunTypes compares the types and values that did not change with the new
-// compiler. Both compilers pass it.
-func RunTypes(t *testing.T, newStore NewStore) {
+// testTypes compares the types and values of each kind of leaf.
+func testTypes(t *testing.T, newStore NewStore) {
 	const refType = `type: "leafref" type_name: "leafref" leafref: "../list[key = current()/../u8]/value" leafref_target_type: {` + int16Type + `}`
 	runLeaves(t, newStore, map[string]string{"types.yang": typesModule, "ids.yang": idsModule}, map[string]string{
-		// goyang has the references in a random order, so there is only one
 		"c/u8":  `type: {` + uint8Type + `} reference: "types/c/ref-typedef"`,
 		"c/u16": `type: {type: "uint16" type_name: "uint16" range: {min: {} max: {value: 65535}}}`,
 		"c/u32": `type: {type: "uint32" type_name: "uint32" range: {min: {} max: {value: 4294967295}}}`,
@@ -141,7 +139,7 @@ func RunTypes(t *testing.T, newStore NewStore) {
 	})
 }
 
-// testValueRules has what is different with the new compiler.
+// testValueRules has the rules for values that depend on more than the type.
 func testValueRules(t *testing.T, newStore NewStore) {
 	for _, tt := range []struct {
 		name, body string
@@ -174,7 +172,6 @@ func testValueRules(t *testing.T, newStore NewStore) {
 			},
 		},
 		{
-			// goyang does not even return those of the leaf
 			name: "units",
 			body: `typedef base { type string; units "ms"; } typedef derived { type base; }
 				leaf a { type derived; } leaf own { type derived; units "s"; }`,
@@ -213,6 +210,22 @@ func testValueRules(t *testing.T, newStore NewStore) {
 				"b": `type: {type: "leafref" type_name: "leafref" leafref: "../c"
 					leafref_target_type: {type: "instance-identifier" type_name: "i"}} reference: "m/a"`,
 				"c": `type: {type: "instance-identifier" type_name: "i"} reference: "n/b"`,
+			},
+		},
+		{
+			// ".." skips the case and the choice, which are no data nodes
+			name: "relative leafref in a case",
+			body: `container host { choice kind { case one { list detail {
+				key id; leaf id { type string; }
+				leaf source { type boolean; }
+				leaf ref { type leafref { path "../source"; } }
+				leaf up { type leafref { path "../../name"; } }
+			} } } leaf name { type string; } }`,
+			want: map[string]string{
+				"host/detail/ref": `type: {type: "leafref" type_name: "leafref" leafref: "../source"
+					leafref_target_type: {type: "boolean" type_name: "boolean"}}`,
+				"host/detail/source": `type: {type: "boolean" type_name: "boolean"} reference: "m/host/detail/ref"`,
+				"host/name":          `type: {` + strType + `} reference: "m/host/detail/up"`,
 			},
 		},
 		{

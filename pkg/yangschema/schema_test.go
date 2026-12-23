@@ -43,7 +43,7 @@ func TestCompile_Config(t *testing.T) {
 	}
 }
 
-// goyang accepts this too.
+// This is an empty schema and no error.
 func TestCompile_NoFiles(t *testing.T) {
 	sc, err := Compile(context.Background(), &config.SchemaConfig{Name: "test"})
 	if err != nil {

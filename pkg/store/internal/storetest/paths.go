@@ -75,8 +75,8 @@ func (tt pathTest) result(persistent bool) string {
 
 const failed = "error"
 
-// RunPaths checks the functions for paths and lists of nodes. Both compilers pass
-// it. The names in a list, the nodes and the paths are separated by a space.
+// RunPaths checks the functions for paths and lists of nodes. The names in a list,
+// the nodes and the paths are separated by a space.
 func RunPaths(t *testing.T, newStore NewStore, persistent bool) {
 	s := newStoreWith(t, newStore, pathModules)
 	t.Run("ToPath", func(t *testing.T) {
@@ -131,6 +131,9 @@ func RunPaths(t *testing.T, newStore NewStore, persistent bool) {
 		})
 	})
 	t.Run("GetSchemaDetails", func(t *testing.T) { testDetails(t, newStore(t), persistent) })
+	t.Run("names", func(t *testing.T) { testPathNames(t, newStore, persistent) })
+	t.Run("unsupported nodes", func(t *testing.T) { testUnsupportedPaths(t, newStore, persistent) })
+	t.Run("order", func(t *testing.T) { testPathOrder(t, newStore) })
 }
 
 func testExpandPaths(t *testing.T, s store.Store, persistent bool) {
@@ -218,62 +221,58 @@ func testDetails(t *testing.T, s store.Store, persistent bool) {
 	}
 }
 
-// RunYangGoPaths has what is different with the new compiler. goyang chooses one
-// of several modules at random, does not find nodes in inner choices, counts a
-// choice as a node when it adds the keys above it, and leaves anydata out of paths.
-func RunYangGoPaths(t *testing.T, newStore NewStore, persistent bool) {
-	t.Run("same as goyang", func(t *testing.T) { RunPaths(t, newStore, persistent) })
-	t.Run("names", func(t *testing.T) {
-		s := newStoreWith(t, newStore, map[string]string{
-			"m.yang": `module m { yang-version 1.1; namespace "urn:m"; prefix m;
-				choice top { case one { container in-top { leaf a { type string; } } } }
-				container shared { leaf in-m { type string; } }
-				anydata any;
-				container same { leaf same { type string; } leaf other { type string; } }
-				list l {
-					key k; leaf k { type string; }
-					choice outer { case o { choice inner { case i { container box { leaf inner { type string; } } } } } }
-				}
-			}`,
-			"a.yang": `module a { yang-version 1.1; namespace "urn:a"; prefix a; container shared { leaf in-a { type string; } } }`,
-		})
-		runPathTests(t, persistent, func(in string) string { return callToPath(s, in) }, []pathTest{
-			{in: "in-top a", want: "in-top/a"},
-			{in: "any", want: "any"},
-			{in: "any below", want: failed},
-			// the first module that has the whole path
-			{in: "shared in-m", want: "shared/in-m"},
-			{in: "shared in-a", want: "shared/in-a"},
-			{in: "m:shared in-m", want: "m:shared/in-m"},
-			{in: "m:shared in-a", want: failed},
-			{in: "same same", want: "same/same"},
-			{in: "same other", want: "same/other"},
-			{in: "l 1 box inner", want: "l[k=1]/box/inner"},
-			// choices are no data nodes
-			{in: "top in-top a", want: failed},
-			{in: "l 1 outer", want: failed},
-		})
-		runPathTests(t, persistent, func(in string) string { return callElements(s, in) }, []pathTest{
-			{in: "in-top/a", want: "in-top a"},
-			{in: "shared/in-m", want: "shared in-m"},
-			{in: "l/box/inner", want: "l box inner"},
-		})
-		runPathTests(t, persistent, func(in string) string { return callExpandPath(s, in, sdcpb.DataType_ALL, true) }, []pathTest{
-			{in: "in-top", want: "in-top/a"},
-			{in: "shared", want: "shared/in-a"},
-			{in: "m:shared", want: "m:shared/in-m"},
-			{in: "l/box", want: "l[k=*]/box/inner", persistent: new("l/box/inner")},
-		})
-	})
-	t.Run("unsupported nodes", func(t *testing.T) { testUnsupportedPaths(t, newStore, persistent) })
-	t.Run("order", func(t *testing.T) {
-		first := callExpandPath(newStoreWith(t, newStore, pathModules), "", sdcpb.DataType_ALL, false)
-		for range 5 {
-			if got := callExpandPath(newStoreWith(t, newStore, pathModules), "", sdcpb.DataType_ALL, false); got != first {
-				t.Fatalf("ExpandPath() = %q, before %q", got, first)
+// testPathNames has names that two modules or two levels use, and nodes in choices.
+func testPathNames(t *testing.T, newStore NewStore, persistent bool) {
+	s := newStoreWith(t, newStore, map[string]string{
+		"m.yang": `module m { yang-version 1.1; namespace "urn:m"; prefix m;
+			choice top { case one { container in-top { leaf a { type string; } } } }
+			container shared { leaf in-m { type string; } }
+			anydata any;
+			container same { leaf same { type string; } leaf other { type string; } }
+			list l {
+				key k; leaf k { type string; }
+				choice outer { case o { choice inner { case i { container box { leaf inner { type string; } } } } } }
 			}
-		}
+		}`,
+		"a.yang": `module a { yang-version 1.1; namespace "urn:a"; prefix a; container shared { leaf in-a { type string; } } }`,
 	})
+	runPathTests(t, persistent, func(in string) string { return callToPath(s, in) }, []pathTest{
+		{in: "in-top a", want: "in-top/a"},
+		{in: "any", want: "any"},
+		{in: "any below", want: failed},
+		// the first module that has the whole path
+		{in: "shared in-m", want: "shared/in-m"},
+		{in: "shared in-a", want: "shared/in-a"},
+		{in: "m:shared in-m", want: "m:shared/in-m"},
+		{in: "m:shared in-a", want: failed},
+		{in: "same same", want: "same/same"},
+		{in: "same other", want: "same/other"},
+		{in: "l 1 box inner", want: "l[k=1]/box/inner"},
+		// choices are no data nodes
+		{in: "top in-top a", want: failed},
+		{in: "l 1 outer", want: failed},
+	})
+	runPathTests(t, persistent, func(in string) string { return callElements(s, in) }, []pathTest{
+		{in: "in-top/a", want: "in-top a"},
+		{in: "shared/in-m", want: "shared in-m"},
+		{in: "l/box/inner", want: "l box inner"},
+	})
+	runPathTests(t, persistent, func(in string) string { return callExpandPath(s, in, sdcpb.DataType_ALL, true) }, []pathTest{
+		{in: "in-top", want: "in-top/a"},
+		{in: "shared", want: "shared/in-a"},
+		{in: "m:shared", want: "m:shared/in-m"},
+		{in: "l/box", want: "l[k=*]/box/inner", persistent: new("l/box/inner")},
+	})
+}
+
+// The paths must have the same order in each load.
+func testPathOrder(t *testing.T, newStore NewStore) {
+	first := callExpandPath(newStoreWith(t, newStore, pathModules), "", sdcpb.DataType_ALL, false)
+	for range 5 {
+		if got := callExpandPath(newStoreWith(t, newStore, pathModules), "", sdcpb.DataType_ALL, false); got != first {
+			t.Fatalf("ExpandPath() = %q, before %q", got, first)
+		}
+	}
 }
 
 func testUnsupportedPaths(t *testing.T, newStore NewStore, persistent bool) {

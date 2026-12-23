@@ -28,5 +28,5 @@ func TestStore_FailedLoads(t *testing.T) {
 }
 
 func TestStore_ModelErrors(t *testing.T) {
-	storetest.RunModelErrors(t, newStore(storetest.CompileYangGo))
+	storetest.RunModelErrors(t, newStore)
 }
