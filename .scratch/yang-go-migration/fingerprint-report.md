@@ -1,12 +1,12 @@
 # Fingerprint report
 
-This report compares the `goyang` build (commit `35fb5b8`) with the `yang-go` build (commit `8de1b08`, `yang-go` commit `9829829`). The models are those of [tests/fingerprint](../../tests/fingerprint/README.md).
+This report compares the `goyang` build (commit `35fb5b8`) with the `yang-go` build (commit `8de1b08`, `yang-go` commit `9829829`). The points that it found are closed, and the sets were loaded again with `yang-go` commit `7aa7ac7`: only the default of the key leaf has changed. The models are those of [tests/fingerprint](../../tests/fingerprint/README.md).
 
 ## Result
 
 - Every difference in the six sets has an explanation. The rules are in the table of the spec.
 - One fault was found and fixed: a key leaf with its own `default` still reported it. Both builds did this, so the comparison does not show it.
-- The example resource for SR Linux 24.10.1 does not load. `goyang` loads it. The fault is in the patch of sdcio, not in `yang-go`.
+- The example resource for SR Linux 24.10.1 loads, but one deviation of the patch of sdcio is skipped, because its path is wrong.
 - The other examples for SR OS, Juniper and Arista load, and so do the OpenConfig models of SR Linux 25.10.3.
 - The new build is faster and needs less memory for each set.
 
@@ -64,15 +64,17 @@ The files were laid out as config-server does it, with the same files, directori
 
 | Resource | `yang-go` | `goyang` |
 |---|---|---|
-| SR Linux 24.10.1 | **fails**, 1 error | loads |
+| SR Linux 24.10.1 | loads, a deviation is skipped | loads |
 | SR OS 24.10.R1 | loads | loads |
 | Juniper EX, MX, NFX, QFX 23.2R1 | all load | all load |
 | Arista 4.31.1F | loads | loads |
 | Arista 4.33.0F | loads | loads |
-| IP Infusion OcNOS SP 7.0.0 | **fails**, 1 error | loads |
+| IP Infusion OcNOS SP 7.0.0 | loads, a feature is not defined | loads |
 | OpenConfig of SR Linux 25.10.3, no example resource | loads | fails |
 
-**SR Linux 24.10.1:** the error is
+Two resources failed at first. They load since `yang-go` accepts both faults with a warning.
+
+**SR Linux 24.10.1:** the error was
 
 ```
 deviations/srl_nokia/models/network-instance/srl_nokia-bgp-evpn-deviations.yang:26: there is no node
@@ -84,7 +86,7 @@ deviations/srl_nokia/models/network-instance/srl_nokia-bgp-evpn-deviations.yang:
 - With an exclude for this file it also loads, but the patch is then missing.
 - The branches `v24.10`, `v24.10system0prefixcount`, `v25.3` and `v25.7` of `srlinux-yang-patch` have the same path.
 
-**IP Infusion OcNOS SP 7.0.0:** the ticket does not ask for it. The error is
+**IP Infusion OcNOS SP 7.0.0:** the ticket does not ask for it. The error was
 
 ```
 ipi/system/ipi-bgnos-update-notifications.yang:60: feature "feature-list:HAVE_BGNOS_CUSTOM" is not defined (unknown_feature)
@@ -114,9 +116,10 @@ In the Juniper examples, about two thirds of the time is spent writing the store
 
 ## Open
 
-1. **The patch for SR Linux** must be corrected in `srlinux-yang-patch`, or the resource does not load.
-2. **OcNOS** needs a decision: an exclude in the example, or a tolerance for unknown features.
-Two points are closed since the check:
+**The patch for SR Linux** needs the correct prefix in `srlinux-yang-patch`. Until then, its deviation of the leafref `id` has no effect. The log of schema-server has only the number of such warnings; the debug log names the deviation.
 
+## Closed since the check
+
+- **SR Linux 24.10.1 and OcNOS:** `yang-go` skips a deviation without a target, and an undefined feature has no effect.
 - **Default of a key leaf:** a key with a `default` statement of its own still reported it. RFC 7950 7.8.2 says that it is ignored. It concerned one node of Arista, `/openconfig-interfaces:interfaces/interface/subinterfaces/subinterface/index`.
 - **The spec** has rows for the three kinds of differences that had none.

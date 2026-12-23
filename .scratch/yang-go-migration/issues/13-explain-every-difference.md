@@ -6,9 +6,9 @@
 
 **Blocked by:** 01, 11; yang-go 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] No difference is left without a rule; a fault becomes a fix or a ticket that blocks the release
-- [ ] The example `Schema` resources of config-server for SR Linux, SR OS, Juniper and Arista load, including Arista 4.33.0F
+- [x] No difference is left without a rule; a fault becomes a fix or a ticket that blocks the release
+- [x] The example `Schema` resources of config-server for SR Linux, SR OS, Juniper and Arista load, including Arista 4.33.0F
 - [x] The OpenConfig models of SR Linux 25.10.3, which `goyang` cannot load, load with yang-go
 - [x] The report has the load time and the peak memory of both builds
