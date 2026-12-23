@@ -35,7 +35,6 @@ import (
 	_ "google.golang.org/grpc/encoding/gzip" // Install the gzip compressor
 
 	"github.com/sdcio/schema-server/pkg/config"
-	"github.com/sdcio/schema-server/pkg/schema"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/store/memstore"
 	"github.com/sdcio/schema-server/pkg/store/persiststore"
@@ -144,7 +143,7 @@ func NewServer(ctx context.Context, c *config.Config) (*Server, error) {
 				schemaLog.Info("schema already exists in the store, not reloading")
 				return
 			}
-			sc, err := schema.NewSchema(loadCtx, sCfg)
+			sc, err := store.Compile(loadCtx, sCfg)
 			if err != nil {
 				schemaLog.Error(err, "schema parsing failed")
 				return

@@ -35,7 +35,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/sdcio/schema-server/pkg/config"
-	"github.com/sdcio/schema-server/pkg/schema"
 	"github.com/sdcio/schema-server/pkg/store"
 )
 
@@ -247,7 +246,7 @@ LOOP:
 		"schema-vendor", scConfig.Vendor,
 		"schema-version", scConfig.Version,
 	))
-	sc, err := schema.NewSchema(parseCtx, scConfig)
+	sc, err := store.Compile(parseCtx, scConfig)
 	if err != nil {
 		s.cleanSchemaDir(log, dirname)
 		return err

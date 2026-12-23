@@ -1,0 +1,21 @@
+module ietf-ext {
+    yang-version 1.1;
+    namespace "urn:ietf-ext";
+    prefix "e";
+
+    import base {
+        prefix b;
+    }
+
+    augment "/b:interfaces/b:interface" {
+        leaf speed {
+            type string;
+        }
+    }
+    // The same name as in base, which wins because ietf modules come last.
+    container system {
+        leaf contact {
+            type string;
+        }
+    }
+}

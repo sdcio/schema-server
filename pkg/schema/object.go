@@ -484,12 +484,10 @@ func sortFn(rs []*yang.Entry) func(i, j int) bool {
 	}
 }
 
-// ch
-
-func (sc *Schema) GetEntryCh(pe []string, ch chan *yang.Entry) error {
-	defer close(ch)
+// visitPath calls visit for each entry on the path pe
+func (sc *Schema) visitPath(pe []string, visit func(*yang.Entry)) error {
 	if len(pe) == 0 {
-		ch <- sc.root
+		visit(sc.root)
 		return nil
 	}
 	first := pe[0]
@@ -507,20 +505,20 @@ func (sc *Schema) GetEntryCh(pe []string, ch chan *yang.Entry) error {
 		if e == nil {
 			return fmt.Errorf("module %q not found", first)
 		}
-		return getEntryCh(sc.log, e, pe[offset:], ch)
+		return visitEntryPath(sc.log, e, pe[offset:], visit)
 	}
 	// skip first level modules and try their children
 	for _, child := range sc.root.Dir {
 		if cc, ok := child.Dir[first]; ok {
-			ch <- cc
-			return getEntryCh(sc.log, cc, pe[offset:], ch)
+			visit(cc)
+			return visitEntryPath(sc.log, cc, pe[offset:], visit)
 		}
 	}
 	return fmt.Errorf("entry %q not found", pe[0])
 }
 
-func getEntryCh(log logr.Logger, e *yang.Entry, pe []string, ch chan *yang.Entry) error {
-	log.V(logger.VTrace).Info("getEntryCh",
+func visitEntryPath(log logr.Logger, e *yang.Entry, pe []string, visit func(*yang.Entry)) error {
+	log.V(logger.VTrace).Info("visitEntryPath",
 		"path", pe,
 		"name", e.Name,
 		"dir", e.IsDir(),
@@ -532,13 +530,13 @@ func getEntryCh(log logr.Logger, e *yang.Entry, pe []string, ch chan *yang.Entry
 		switch {
 		case e.IsCase(), e.IsChoice():
 			if ee := e.Dir[e.Name]; ee != nil {
-				ch <- ee
+				visit(ee)
 				return nil
 			}
 			// case e.IsContainer():
 			// 	if ee := e.Dir[e.Name]; ee != nil {
 			// 		if ee.IsCase() || ee.IsChoice() {
-			// 			//ch <- ee
+			// 			//visit(ee)
 			// 			return nil
 			// 		}
 			// 	}
@@ -553,7 +551,7 @@ func getEntryCh(log logr.Logger, e *yang.Entry, pe []string, ch chan *yang.Entry
 			if ee.Name != pe[0] {
 				continue
 			}
-			log.V(logger.VDebug).Info("getEntryCh child match",
+			log.V(logger.VDebug).Info("visitEntryPath child match",
 				"path", pe,
 				"child", ee.Name,
 				"dir", e.IsDir(),
@@ -562,8 +560,8 @@ func getEntryCh(log logr.Logger, e *yang.Entry, pe []string, ch chan *yang.Entry
 				"case", e.IsCase(),
 			)
 
-			ch <- ee
-			return getEntryCh(log, ee, pe[1:], ch)
+			visit(ee)
+			return visitEntryPath(log, ee, pe[1:], visit)
 		}
 		// fmt.Println("entry name", e.Name, pe)
 		return fmt.Errorf("%q not found", pe[0])
