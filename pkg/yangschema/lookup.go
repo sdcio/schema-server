@@ -38,19 +38,19 @@ func (sc *Schema) Elem(path *sdcpb.Path, withDesc bool) (*sdcpb.SchemaElem, erro
 		modules = sc.modulesOf(prefix)
 	}
 	for _, m := range modules {
-		n, err := findNode(m, names)
+		n, err := sc.findNode(m, names)
 		if err != nil {
 			return nil, err
 		}
 		if n != nil {
-			return nodeElem(n, withDesc)
+			return sc.nodeElem(n, withDesc)
 		}
 	}
 	// a node wins over a module of the same name
 	if len(names) == 1 && !qualified {
 		for _, m := range modules {
 			if m.Name() == names[0] {
-				return moduleElem(m, withDesc)
+				return sc.moduleElem(m, withDesc)
 			}
 		}
 	}
@@ -74,31 +74,24 @@ func (sc *Schema) modulesOf(prefix string) []*yang.Module {
 
 // findNode returns the node at names below p, or nil. It ignores prefixes, as
 // clients can send those that only the file with a leafref knows.
-func findNode(p parent, names []string) (yang.Node, error) {
+func (sc *Schema) findNode(p parent, names []string) (yang.Node, error) {
 	name := names[0]
 	if _, local, ok := strings.Cut(name, ":"); ok {
 		name = local
 	}
-	nodes, err := children(p)
-	if err != nil {
-		return nil, err
+	n, err := sc.child(p, name)
+	if n == nil || err != nil || len(names) == 1 {
+		return n, err
 	}
-	i := slices.IndexFunc(nodes, func(n yang.Node) bool { return n.Name() == name })
-	if i < 0 {
-		return nil, nil
-	}
-	if len(names) == 1 {
-		return nodes[i], nil
-	}
-	branch, ok := nodes[i].(yang.BranchNode)
+	branch, ok := n.(yang.BranchNode)
 	if !ok {
 		return nil, nil
 	}
-	return findNode(branch, names[1:])
+	return sc.findNode(branch, names[1:])
 }
 
-func moduleElem(m *yang.Module, withDesc bool) (*sdcpb.SchemaElem, error) {
-	c, err := moduleSchema(m, withDesc)
+func (sc *Schema) moduleElem(m *yang.Module, withDesc bool) (*sdcpb.SchemaElem, error) {
+	c, err := sc.moduleSchema(m, withDesc)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +104,7 @@ func (sc *Schema) Walk(fn func(path []string, e *sdcpb.SchemaElem) error) error 
 		return err
 	}
 	for _, m := range sc.modules {
-		e, err := moduleElem(m, true)
+		e, err := sc.moduleElem(m, true)
 		if err != nil {
 			return err
 		}
@@ -119,20 +112,20 @@ func (sc *Schema) Walk(fn func(path []string, e *sdcpb.SchemaElem) error) error 
 		if err := fn(path, e); err != nil {
 			return err
 		}
-		if err := walkChildren(m, path, fn); err != nil {
+		if err := sc.walkChildren(m, path, fn); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func walkChildren(p parent, path []string, fn func(path []string, e *sdcpb.SchemaElem) error) error {
-	nodes, err := children(p)
+func (sc *Schema) walkChildren(p parent, path []string, fn func(path []string, e *sdcpb.SchemaElem) error) error {
+	nodes, err := sc.children(p)
 	if err != nil {
 		return err
 	}
 	for _, n := range nodes {
-		e, err := nodeElem(n, true)
+		e, err := sc.nodeElem(n, true)
 		if err != nil {
 			return err
 		}
@@ -142,7 +135,7 @@ func walkChildren(p parent, path []string, fn func(path []string, e *sdcpb.Schem
 			return err
 		}
 		if branch, ok := n.(yang.BranchNode); ok {
-			if err := walkChildren(branch, nodePath, fn); err != nil {
+			if err := sc.walkChildren(branch, nodePath, fn); err != nil {
 				return err
 			}
 		}

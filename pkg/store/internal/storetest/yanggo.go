@@ -54,6 +54,7 @@ func RunYangGo(t *testing.T, newStore NewStore) {
 	t.Run("types", func(t *testing.T) { RunTypes(t, newStore) })
 	t.Run("value rules", func(t *testing.T) { testValueRules(t, newStore) })
 	t.Run("leaf-lists", func(t *testing.T) { testLeafLists(t, newStore) })
+	t.Run("tree", func(t *testing.T) { testTree(t, newStore) })
 }
 
 const smallModule = `module small {

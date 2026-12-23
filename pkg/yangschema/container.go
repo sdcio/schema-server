@@ -33,7 +33,7 @@ func (sc *Schema) rootSchema() *sdcpb.ContainerSchema {
 }
 
 // moduleSchema returns a module as the container of its top-level nodes.
-func moduleSchema(m *yang.Module, withDesc bool) (*sdcpb.ContainerSchema, error) {
+func (sc *Schema) moduleSchema(m *yang.Module, withDesc bool) (*sdcpb.ContainerSchema, error) {
 	c := &sdcpb.ContainerSchema{
 		Name:       m.Name(),
 		Namespace:  m.Namespace(),
@@ -41,30 +41,16 @@ func moduleSchema(m *yang.Module, withDesc bool) (*sdcpb.ContainerSchema, error)
 		ModuleName: m.Name(),
 	}
 	if withDesc {
-		c.Description = moduleDescription(m)
+		c.Description = m.Description()
 	}
-	if err := addChildren(c, m, withDesc); err != nil {
+	if err := sc.addChildren(c, m, withDesc); err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-// moduleDescription reads the source, because yang-go has no function for it.
-func moduleDescription(m *yang.Module) string {
-	for source := range m.Statements() {
-		for _, s := range source.Substatements {
-			if s.Prefix == "" && s.Keyword == "description" {
-				return s.Argument
-			}
-		}
-		// the sources that follow are submodules
-		break
-	}
-	return ""
-}
-
-func containerSchema(n *yang.Container, withDesc bool) (*sdcpb.ContainerSchema, error) {
-	c, err := branchSchema(n, withDesc)
+func (sc *Schema) containerSchema(n *yang.Container, withDesc bool) (*sdcpb.ContainerSchema, error) {
+	c, err := sc.branchSchema(n, withDesc)
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +58,8 @@ func containerSchema(n *yang.Container, withDesc bool) (*sdcpb.ContainerSchema, 
 	return c, nil
 }
 
-func listSchema(n *yang.List, withDesc bool) (*sdcpb.ContainerSchema, error) {
-	c, err := branchSchema(n, withDesc)
+func (sc *Schema) listSchema(n *yang.List, withDesc bool) (*sdcpb.ContainerSchema, error) {
+	c, err := sc.branchSchema(n, withDesc)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +85,20 @@ func maxElements(n uint64, bounded bool) uint64 {
 }
 
 // branchSchema returns what containers and lists have in common.
-func branchSchema(n yang.BranchNode, withDesc bool) (*sdcpb.ContainerSchema, error) {
+func (sc *Schema) branchSchema(n yang.BranchNode, withDesc bool) (*sdcpb.ContainerSchema, error) {
+	c, err := commonSchema(n, withDesc)
+	if err != nil {
+		return nil, err
+	}
+	if err := sc.addChildren(c, n, withDesc); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// commonSchema returns what does not depend on the children. This is all there
+// is for anydata and anyxml, which the protobuf can only show as containers.
+func commonSchema(n yang.Node, withDesc bool) (*sdcpb.ContainerSchema, error) {
 	must, err := mustStatements(n)
 	if err != nil {
 		return nil, err
@@ -108,7 +107,7 @@ func branchSchema(n yang.BranchNode, withDesc bool) (*sdcpb.ContainerSchema, err
 	if err != nil {
 		return nil, err
 	}
-	c := &sdcpb.ContainerSchema{
+	return &sdcpb.ContainerSchema{
 		Name:           n.Name(),
 		Description:    description(n, withDesc),
 		Namespace:      n.Namespace(),
@@ -117,32 +116,21 @@ func branchSchema(n yang.BranchNode, withDesc bool) (*sdcpb.ContainerSchema, err
 		MustStatements: must,
 		IfFeature:      features,
 		IsState:        !n.Config(),
-	}
-	if err := addChildren(c, n, withDesc); err != nil {
-		return nil, err
-	}
-	return c, nil
+	}, nil
 }
 
 // addChildren sets everything in c that comes from the nodes below p, except the
 // keys, whose order only the list knows.
-func addChildren(c *sdcpb.ContainerSchema, p parent, withDesc bool) error {
-	var err error
-	c.ChoiceInfo, err = choiceInfo(p)
+func (sc *Schema) addChildren(c *sdcpb.ContainerSchema, p parent, withDesc bool) error {
+	nodes, err := sc.children(p)
 	if err != nil {
 		return err
 	}
-	nodes, err := children(p)
-	if err != nil {
-		return err
-	}
+	c.ChoiceInfo = sc.choiceInfo(p)
+	c.MandatoryChildren = sc.mandatoryChildren(p)
 	for _, n := range nodes {
 		switch n := n.(type) {
 		case *yang.Leaf:
-			if n.Mandatory() {
-				c.MandatoryChildren = append(c.MandatoryChildren,
-					&sdcpb.MandatoryChild{Name: n.Name(), IsState: !n.Config()})
-			}
 			if n.IsKey() {
 				continue
 			}
@@ -163,12 +151,37 @@ func addChildren(c *sdcpb.ContainerSchema, p parent, withDesc bool) error {
 			if len(l.Defaults) > 0 {
 				c.ChildsWithDefaults = append(c.ChildsWithDefaults, l.Name)
 			}
-		case *yang.Container, *yang.List:
-			c.Children = append(c.Children, n.Name())
 		default:
-			return notImplemented(n, "anydata or anyxml", "06")
+			c.Children = append(c.Children, n.Name())
 		}
 	}
 	slices.Sort(c.Children)
 	return nil
+}
+
+// mandatoryChildren returns the mandatory leaves, choices, anydata and anyxml
+// directly below p. Those in a case are left out, because they are mandatory only
+// if the case is used, and clients expect all in this list to exist. For the same
+// reason a choice is left out if clients see none of its nodes.
+func (sc *Schema) mandatoryChildren(p parent) []*sdcpb.MandatoryChild {
+	var mandatory []*sdcpb.MandatoryChild
+	for n := range p.SchemaChildren() {
+		m, ok := n.(interface{ Mandatory() bool })
+		if !ok || !m.Mandatory() || sc.hidden[n] {
+			continue
+		}
+		if choice, ok := n.(*yang.Choice); !ok || sc.hasVisibleNode(choice) {
+			mandatory = append(mandatory, &sdcpb.MandatoryChild{Name: n.Name(), IsState: !n.Config()})
+		}
+	}
+	return mandatory
+}
+
+func (sc *Schema) hasVisibleNode(choice *yang.Choice) bool {
+	for n := range choice.DataChildren() {
+		if !sc.hidden[n] {
+			return true
+		}
+	}
+	return false
 }

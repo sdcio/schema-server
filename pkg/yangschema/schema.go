@@ -23,8 +23,9 @@
 //	identity.go     the values of an identityref (05)
 //	leaf.go         leaves and leaf-lists (05)
 //	container.go    containers, lists and their children (06)
-//	node.go         what all nodes have in common, choices, equal names (06),
-//	                unsupported nodes (07)
+//	node.go         what all nodes have in common, choices (06), unsupported
+//	                nodes (07)
+//	names.go        equal names from several modules (06)
 //	paths.go        lists of nodes and path functions (08)
 //	diagnostics.go  errors and warnings of the compiler (09)
 package yangschema
@@ -50,6 +51,8 @@ type Schema struct {
 	config *config.SchemaConfig
 	// modules are the implemented ones, in the order in which a name is looked up
 	modules []*yang.Module
+	// hidden are the nodes that lose their name to one of another module
+	hidden map[yang.Node]bool
 }
 
 // Compile compiles the modules of cfg, which it does not change.
@@ -77,8 +80,6 @@ func Compile(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
 	}
 	compiled, diags := yang.Compile(set, yang.CompileOptions{
 		Policy: yang.CompilePolicy{Mode: yang.PolicyTolerant},
-		// only for the descriptions of modules, see moduleDescription
-		RetainAST: true,
 	})
 	if err := checkDiagnostics(log, fsys, diags); err != nil {
 		return nil, err
@@ -97,6 +98,7 @@ func Compile(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
 		}
 		return 1
 	})
+	sc.hideEqualNames(log)
 	log.Info("schema parsed", "duration", time.Since(now).String())
 	return sc, nil
 }
