@@ -53,8 +53,8 @@ type CompiledSchema interface {
 // CompileFunc compiles the modules of a configuration.
 type CompileFunc func(ctx context.Context, cfg *config.SchemaConfig) (CompiledSchema, error)
 
-// Compile is the CompileFunc that the server and the stores use. This is the
-// only place that chooses the compiler.
+// Compile is the CompileFunc that the stores use. This is the only place that
+// chooses the compiler. It has no limit, so load schemas with a Loader.
 func Compile(ctx context.Context, cfg *config.SchemaConfig) (CompiledSchema, error) {
 	sc, err := schema.NewSchema(ctx, cfg)
 	if err != nil {

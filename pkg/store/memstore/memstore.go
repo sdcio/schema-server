@@ -32,15 +32,14 @@ import (
 type memStore struct {
 	ms      *sync.RWMutex
 	schemas map[store.SchemaKey]store.CompiledSchema
-	// compile is a field so that tests can choose another compiler
-	compile store.CompileFunc
+	loader  *store.Loader
 }
 
-func New() store.Store {
+func New(opts ...store.Option) store.Store {
 	return &memStore{
 		ms:      &sync.RWMutex{},
 		schemas: map[store.SchemaKey]store.CompiledSchema{},
-		compile: store.Compile,
+		loader:  store.NewLoader(opts...),
 	}
 }
 
@@ -135,7 +134,7 @@ func (s *memStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchemaRequ
 	case req.GetSchema().GetVersion() == "":
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
-	sc, err := s.compile(ctx,
+	err := s.LoadSchema(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -148,11 +147,6 @@ func (s *memStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchemaRequ
 	if err != nil {
 		return nil, err
 	}
-
-	// write
-	s.ms.Lock()
-	defer s.ms.Unlock()
-	s.schemas[store.Key(sc)] = sc
 	scrsp := req.GetSchema()
 
 	return &sdcpb.CreateSchemaResponse{
@@ -171,13 +165,9 @@ func (s *memStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchemaRequ
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "unknown schema %v", reqSchema)
 	}
-	nsc, err := s.compile(ctx, sc.Config())
-	if err != nil {
+	if err := s.LoadSchema(ctx, sc.Config()); err != nil {
 		return nil, err
 	}
-	s.ms.Lock()
-	defer s.ms.Unlock()
-	s.schemas[store.Key(nsc)] = nsc
 	return &sdcpb.ReloadSchemaResponse{}, nil
 }
 
@@ -274,6 +264,10 @@ func (s *memStore) ExpandPath(ctx context.Context, req *sdcpb.ExpandPathRequest)
 		Path: paths,
 	}
 	return rsp, nil
+}
+
+func (s *memStore) LoadSchema(ctx context.Context, cfg *config.SchemaConfig) error {
+	return s.loader.Load(ctx, cfg, s.AddSchema)
 }
 
 func (s *memStore) AddSchema(sc store.CompiledSchema) error {

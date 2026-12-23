@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	badger "github.com/dgraph-io/badger/v4"
@@ -63,12 +64,14 @@ type persistStore struct {
 	cfn                  context.CancelFunc
 	db                   *badger.DB
 	cache                *ttlcache.Cache[cacheKey, *sdcpb.GetSchemaResponse]
-	// compile is a field so that tests can choose another compiler
-	compile store.CompileFunc
+	loader               *store.Loader
+	// cacheFill is read locked from reading the db until the answer is cached,
+	// so that no lookup can put an old answer back after its schema was dropped.
+	cacheFill sync.RWMutex
 }
 
-func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) (store.Store, error) {
-	s := &persistStore{path: p, compile: store.Compile}
+func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool, opts ...store.Option) (store.Store, error) {
+	s := &persistStore{path: p, loader: store.NewLoader(opts...)}
 	var err error
 	s.readOnly = readOnly
 
@@ -156,7 +159,9 @@ func (s *persistStore) ListSchema(ctx context.Context, req *sdcpb.ListSchemaRequ
 }
 
 func (s *persistStore) Close() error {
-	s.cache.Stop()
+	if s.cache != nil {
+		s.cache.Stop()
+	}
 	return s.db.Close()
 }
 
@@ -218,7 +223,7 @@ func (s *persistStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchema
 	case req.GetSchema().GetVersion() == "":
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
-	sc, err := s.compile(ctx,
+	err := s.LoadSchema(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -231,12 +236,6 @@ func (s *persistStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchema
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
-	err = s.AddSchema(sc)
-	if err != nil {
-		return nil, err
-	}
-	logger.FromContext(ctx).Info("schema saved", "schema", store.Key(sc).String(), "duration", time.Since(now).String())
 	return &sdcpb.CreateSchemaResponse{
 		Schema: reqSchema,
 	}, nil
@@ -249,8 +248,7 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 	if err != nil {
 		return nil, err
 	}
-	// parse
-	sc, err := s.compile(ctx,
+	err = s.loader.Load(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -259,22 +257,19 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 			Directories: details.GetDirectory(),
 			Excludes:    details.GetExclude(),
 		},
+		func(sc store.CompiledSchema) error {
+			_, err := s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{
+				Schema: req.GetSchema(),
+			})
+			if err != nil {
+				return err
+			}
+			return s.AddSchema(sc)
+		},
 	)
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{
-		Schema: req.GetSchema(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	err = s.AddSchema(sc)
-	if err != nil {
-		return nil, err
-	}
-	logger.FromContext(ctx).Info("schema saved", "schema", store.Key(sc).String(), "duration", time.Since(now).String())
 	return &sdcpb.ReloadSchemaResponse{}, nil
 }
 
@@ -295,15 +290,42 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 	if !s.HasSchema(schemaKey) {
 		return nil, status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
 	}
+	// also after an error, part of the schema may be gone by then
+	defer s.dropCached(schemaKey)
 	// schemaObjectsPrefix [1]$Name@$Vendor@$Version:::
 	schemaObjectsPrefix := buildEntryKey(schemaKey, []string{""})
-	// schemaPrefix [0]$Name@$Vendor@$Version
-	schemaPrefix := buildSchemaKey(schemaKey)
-	err := s.db.DropPrefix(schemaObjectsPrefix, schemaPrefix)
+	err := s.db.DropPrefix(schemaObjectsPrefix)
+	if err != nil {
+		return nil, err
+	}
+	// The schema key has no terminator, as a prefix it would also match longer versions.
+	// It goes last, so that a delete that failed halfway can be repeated.
+	err = s.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete(buildSchemaKey(schemaKey))
+	})
 	if err != nil {
 		return nil, err
 	}
 	return &sdcpb.DeleteSchemaResponse{}, nil
+}
+
+// dropCached removes the cached answers of a schema.
+// It must run after the schema was deleted from the db.
+func (s *persistStore) dropCached(sck store.SchemaKey) {
+	if s.cache == nil {
+		return
+	}
+	s.cacheFill.Lock()
+	defer s.cacheFill.Unlock()
+	for _, k := range s.cache.Keys() {
+		if k.SchemaKey == sck {
+			s.cache.Delete(k)
+		}
+	}
+}
+
+func (s *persistStore) LoadSchema(ctx context.Context, cfg *config.SchemaConfig) error {
+	return s.loader.Load(ctx, cfg, s.AddSchema)
 }
 
 func (s *persistStore) AddSchema(sc store.CompiledSchema) error {
@@ -693,6 +715,8 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 			}
 			return rsp, nil
 		}
+		s.cacheFill.RLock()
+		defer s.cacheFill.RUnlock()
 	}
 	var err error
 	sce := new(sdcpb.SchemaElem)

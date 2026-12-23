@@ -134,12 +134,12 @@ func dumpToFile(ctx context.Context, models string, set *modelSet, output string
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	// The persistent store, because the one in memory has the prefix instead of
-	// the name of the module in paths. It is not closed: Close panics on a store
-	// without a cache.
+	// the name of the module in paths.
 	st, err := persiststore.New(ctx, dir, nil, false)
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, st.Close()) }()
 	// Excludes match the whole path of a file. With relative paths, the place of
 	// the models cannot change what they match.
 	if err := os.Chdir(models); err != nil {

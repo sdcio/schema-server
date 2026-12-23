@@ -134,11 +134,11 @@ func dumpSmall(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The store is not closed, because Close panics on a store without a cache.
 	st, err := persiststore.New(context.Background(), t.TempDir(), nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer st.Close()
 	t.Chdir("testdata/models")
 	var b bytes.Buffer
 	if _, err := dump(context.Background(), st, set, &b); err != nil {

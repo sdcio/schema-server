@@ -246,13 +246,12 @@ LOOP:
 		"schema-vendor", scConfig.Vendor,
 		"schema-version", scConfig.Version,
 	))
-	sc, err := store.Compile(parseCtx, scConfig)
+	// streams have no time limit, but an upload must not wait for ever either
+	parseCtx, cancel := context.WithTimeout(parseCtx, s.config.GRPCServer.RPCTimeout)
+	defer cancel()
+	err = s.schemaStore.LoadSchema(parseCtx, scConfig)
 	if err != nil {
 		s.cleanSchemaDir(log, dirname)
-		return err
-	}
-	err = s.schemaStore.AddSchema(sc)
-	if err != nil {
 		return err
 	}
 	stream.SendAndClose(&sdcpb.UploadSchemaResponse{})

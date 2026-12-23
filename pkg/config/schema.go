@@ -24,6 +24,9 @@ import (
 const (
 	StoreTypePersistent = "persistent"
 	StoreTypeMemory     = "memory"
+	// DefaultMaxParallelLoads is low because compiling a large schema takes
+	// several GB of memory.
+	DefaultMaxParallelLoads = 2
 )
 
 var (
@@ -36,6 +39,8 @@ type SchemaStoreConfig struct {
 	Cache    *SchemaPersistStoreCacheConfig `json:"cache,omitempty"`
 	Schemas  []*SchemaConfig                `yaml:"schemas,omitempty" json:"schemas,omitempty"`
 	ReadOnly bool                           `yaml:"read-only,omitempty" json:"read-only,omitempty"`
+	// MaxParallelLoads is how many schemas are compiled and saved at the same time
+	MaxParallelLoads int `yaml:"max-parallel-loads,omitempty" json:"max-parallel-loads,omitempty"`
 }
 
 type SchemaPersistStoreCacheConfig struct {
