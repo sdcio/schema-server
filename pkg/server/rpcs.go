@@ -27,6 +27,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/go-logr/logr"
 	"github.com/sdcio/logger"
@@ -130,6 +131,10 @@ func (s *Server) UploadSchema(stream sdcpb.SchemaServer_UploadSchemaServer) erro
 		}
 	}
 	dirname := fmt.Sprintf("%s_%s_%s", scConfig.Name, scConfig.Vendor, scConfig.Version)
+	// the directory is removed first, so it must not be one of something else
+	if strings.ContainsAny(dirname, `/\`) {
+		return status.Error(codes.InvalidArgument, "the name, vendor and version of an uploaded schema must not have a slash or backslash")
+	}
 	err = os.RemoveAll(path.Join(s.config.GRPCServer.SchemaServer.SchemasDirectory, dirname))
 	if err != nil {
 		log.Error(err, "failed to clean directory", "dirname", dirname)
@@ -152,7 +157,8 @@ LOOP:
 			}
 			var uplFile *os.File
 			var ok bool
-			fileName := path.Join(s.config.GRPCServer.SchemaServer.SchemasDirectory, dirname, updloadFileReq.SchemaFile.GetFileName())
+			// clients send paths such as ../models/a.yang; the slash in front keeps them in the directory
+			fileName := path.Join(s.config.GRPCServer.SchemaServer.SchemasDirectory, dirname, path.Join("/", updloadFileReq.SchemaFile.GetFileName()))
 			uplFile, ok = handledFiles[fileName]
 			if !ok {
 				uplFile, err = createFileWithDir(fileName)
