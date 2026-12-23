@@ -85,7 +85,6 @@ func Compile(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
 		return nil, err
 	}
 
-	indexIdentities(compiled)
 	sc := &Schema{config: &expanded}
 	for m := range compiled.Modules() {
 		if m.Conformance() == yang.ConformanceImplemented {

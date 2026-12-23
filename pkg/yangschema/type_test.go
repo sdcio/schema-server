@@ -16,43 +16,39 @@ package yangschema
 
 import (
 	"context"
-	"runtime"
+	"path/filepath"
 	"testing"
-	"time"
 
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
 	"github.com/sdcio/schema-server/pkg/config"
 )
 
-// The index of identities is global, so it must not grow with every reload.
-func TestIndexIdentities_Released(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m;
-		identity b; identity i { base b; } leaf a { type identityref { base b; } } }`)
-	sc, err := Compile(context.Background(), &config.SchemaConfig{Files: []string{dir}})
+// An import can name an old revision while the schema also has a newer one.
+func TestIdentities_Revisions(t *testing.T) {
+	files, imports := t.TempDir(), t.TempDir()
+	write(t, files, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m;
+		import base { prefix b; } import ids { prefix i; revision-date 2020-01-01; }
+		leaf a { type identityref { base b:base; } } }`)
+	write(t, files, "n.yang", `module n { yang-version 1.1; namespace "urn:n"; prefix n;
+		import ids { prefix i; revision-date 2021-01-01; } }`)
+	write(t, imports, "base.yang", `module base { yang-version 1.1; namespace "urn:base"; prefix b; identity base; }`)
+	for _, year := range []string{"2020", "2021"} {
+		write(t, imports, "ids@"+year+"-01-01.yang", `module ids { yang-version 1.1; namespace "urn:ids"; prefix i`+year+`;
+			import base { prefix b; } revision `+year+`-01-01; identity one { base b:base; } identity in-`+year+` { base b:base; } }`)
+	}
+	sc, err := Compile(context.Background(), &config.SchemaConfig{
+		Files: []string{filepath.Join(files, "m.yang"), filepath.Join(files, "n.yang")}, Directories: []string{imports},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime.GC()
 	e, err := sc.Elem(&sdcpb.Path{Elem: []*sdcpb.PathElem{{Name: "a"}}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := e.GetField().GetType().GetModulePrefixMap(); got["i"] != "m" {
+	got := e.GetField().GetType().GetIdentityPrefixesMap()
+	if len(got) != 3 || got["one"] != "i2021" || got["in-2020"] != "i2020" || got["in-2021"] != "i2021" {
 		t.Errorf("identities = %v", got)
 	}
-
-	sc = nil
-	left := 0
-	for range 100 {
-		runtime.GC()
-		left = 0
-		derivedIdentities.Range(func(any, any) bool { left++; return true })
-		if left == 0 {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Errorf("%d identities are left after the schema is gone", left)
 }
