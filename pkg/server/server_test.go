@@ -171,14 +171,15 @@ func TestServer_RequestsWhileLoading(t *testing.T) {
 }
 
 // connect serves s in memory until the test ends.
-func connect(t *testing.T, s *Server) sdcpb.SchemaServerClient {
+func connect(t *testing.T, s *Server, opts ...grpc.DialOption) sdcpb.SchemaServerClient {
 	t.Helper()
 	l := bufconn.Listen(1 << 20)
 	go func() { _ = s.srv.Serve(l) }()
 	t.Cleanup(s.Stop)
-	conn, err := grpc.NewClient("passthrough:///server",
+	opts = append(opts,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return l.DialContext(ctx) }))
+	conn, err := grpc.NewClient("passthrough:///server", opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
