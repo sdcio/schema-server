@@ -15,10 +15,12 @@
 package yangschema
 
 import (
-	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 
 	"github.com/sdcio/yang-go/yang"
 
@@ -28,27 +30,74 @@ import (
 // selectModules decides which modules are part of the schema. The files of cfg
 // must be expanded.
 //
-// TODO(ticket 04): SearchPaths and NeverImplemented. Until then an import that is
-// found only in cfg.Directories is reported as missing.
+// Of several revisions of a listed module yang-go implements the newest, by the
+// revision statements in the files. The others stay importable.
 func selectModules(cfg *config.SchemaConfig, fsys *modelFS) (yang.SchemaSet, error) {
-	if len(cfg.Excludes) > 0 {
-		return yang.SchemaSet{}, errors.New("excludes are not implemented yet (ticket 04)")
+	excluded, err := excludeFunc(cfg.Excludes)
+	if err != nil {
+		return yang.SchemaSet{}, err
 	}
-	set := yang.SchemaSet{FS: fsys}
+	set := yang.SchemaSet{FS: fsys, SearchPaths: fsys.searchPaths}
+	// whether the file is implemented, by its name in fsys
 	listed := make(map[string]bool, len(cfg.Files))
 	for _, file := range cfg.Files {
 		name, err := fsPath(file)
 		if err != nil {
 			return yang.SchemaSet{}, err
 		}
-		// a file can be configured by its name and again by its directory
-		if listed[name] {
-			continue
+		// A file can be configured by several paths, such as a relative and an
+		// absolute one. It is excluded only if all of them are.
+		implemented := !excluded(file)
+		if implemented && !listed[name] {
+			set.Modules = append(set.Modules, yang.ModuleInput{Path: name, Conformance: yang.ConformanceImplemented})
 		}
-		listed[name] = true
-		set.Modules = append(set.Modules, yang.ModuleInput{Path: name, Conformance: yang.ConformanceImplemented})
+		listed[name] = listed[name] || implemented
+	}
+	for name, implemented := range listed {
+		if !implemented {
+			set.NeverImplemented = append(set.NeverImplemented, name)
+		}
+	}
+	if len(cfg.Excludes) == 0 {
+		return set, nil
+	}
+	// Excludes also apply to files that are only in search paths, or else these
+	// could be promoted.
+	for _, dir := range set.SearchPaths {
+		err := fs.WalkDir(fsys, dir, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return fs.SkipDir // yang-go also takes it as empty
+			}
+			if _, ok := listed[name]; ok || entry.IsDir() || path.Ext(name) != ".yang" {
+				return nil
+			}
+			if excluded(fsys.userPath(name)) {
+				listed[name] = false // search paths can be inside of others
+				set.NeverImplemented = append(set.NeverImplemented, name)
+			}
+			return nil
+		})
+		if err != nil {
+			return yang.SchemaSet{}, err
+		}
 	}
 	return set, nil
+}
+
+// excludeFunc returns a function that reports whether the path of a file, as the
+// user wrote it, matches one of the regular expressions.
+func excludeFunc(excludes []string) (func(file string) bool, error) {
+	patterns := make([]*regexp.Regexp, 0, len(excludes))
+	for _, e := range excludes {
+		r, err := regexp.Compile(e)
+		if err != nil {
+			return nil, err
+		}
+		patterns = append(patterns, r)
+	}
+	return func(file string) bool {
+		return slices.ContainsFunc(patterns, func(r *regexp.Regexp) bool { return r.MatchString(file) })
+	}, nil
 }
 
 // expandFiles replaces each directory by the YANG files in and below it, and
