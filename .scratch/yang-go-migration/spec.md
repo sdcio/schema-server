@@ -66,8 +66,10 @@ schema-server must depend on a tagged version. A local `replace` cannot be merge
 | Elements of a case | The data nodes, also those of inner choices | RFC 7950 §7.9.2 |
 | Typedef default | Not on a mandatory leaf | RFC 7950 §7.6.1 |
 | Default of a key leaf | None | RFC 7950 §7.8.2 |
-| Units | Also those of the typedef | Not stated in the RFC for the leaf |
+| Units | Those of the leaf, or else those of the typedef | RFC 7950 §7.3.3 for the leaf, not stated for the typedef |
 | Ranges | An integer without a range gets the full range of its type | As today |
+| Deviations | They change only their target, not other users of the same grouping | RFC 7950 §7.20.3 |
+| Path of a leafref | A prefix decides which of several nodes with the same name is the target | RFC 7950 §6.4.1 |
 | `not-supported` nodes | Hidden in children, keys, choices, mandatory lists and expanded paths, but still used to resolve the type of a leafref | |
 | Leafref without a target | The target type is `string`, and a warning is logged | |
 | Reference | May also list state leaves | |

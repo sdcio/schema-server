@@ -5,7 +5,7 @@ This report compares the `goyang` build (commit `35fb5b8`) with the `yang-go` bu
 ## Result
 
 - Every difference in the six sets has an explanation. For three kinds it comes from RFC 7950, because the table in the spec has no exact row. They are marked with "no row".
-- One fault is open: a key leaf with its own `default` still reports it. Both builds do this, so the comparison does not show it.
+- One fault was found and fixed: a key leaf with its own `default` still reported it. Both builds did this, so the comparison does not show it.
 - The example resource for SR Linux 24.10.1 does not load. `goyang` loads it. The fault is in the patch of sdcio, not in `yang-go`.
 - The other examples for SR OS, Juniper and Arista load, and so do the OpenConfig models of SR Linux 25.10.3.
 - The new build is faster and needs less memory for each set.
@@ -114,13 +114,9 @@ In the Juniper examples, about two thirds of the time is spent writing the store
 
 ## Open
 
-1. **Default of a key leaf.** The spec says that a key leaf has none. This holds for the default of a typedef, but not for a `default` statement of the leaf itself:
+1. **The patch for SR Linux** must be corrected in `srlinux-yang-patch`, or the resource does not load.
+2. **OcNOS** needs a decision: an exclude in the example, or a tolerance for unknown features.
+Two points are closed since the check:
 
-   ```yang
-   list a { key "k"; leaf k { type uint32; default 0; } }
-   ```
-
-   `k` has the default `0`. RFC 7950 7.8.2 says that it is ignored. It concerns one node of Arista 4.31.1F and 4.33.0F, `/openconfig-interfaces:interfaces/interface/subinterfaces/subinterface/index`, where a deviation of the sdcio patch adds the default. No other checked set has such a leaf.
-2. **The patch for SR Linux** must be corrected in `srlinux-yang-patch`, or the resource does not load.
-3. **OcNOS** needs a decision: an exclude in the example, or a tolerance for unknown features.
-4. **The spec** should get rows for the three kinds without one.
+- **Default of a key leaf:** a key with a `default` statement of its own still reported it. RFC 7950 7.8.2 says that it is ignored. It concerned one node of Arista, `/openconfig-interfaces:interfaces/interface/subinterfaces/subinterface/index`.
+- **The spec** has rows for the three kinds of differences that had none.

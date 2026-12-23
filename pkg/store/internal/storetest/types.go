@@ -158,14 +158,16 @@ func testValueRules(t *testing.T, newStore NewStore) {
 			name: "default of a typedef",
 			body: `typedef d { type string; default "x"; }
 				list l {
-					key "k";
+					key "k k-own";
 					leaf k { type d; }
+					leaf k-own { type d; default "y"; }
 					leaf mandatory { type d; mandatory true; }
 					leaf optional { type d; }
 					leaf own { type d; default "y"; }
 				}`,
 			want: map[string]string{
 				"l/k":         `type: {type: "string" type_name: "d"}`,
+				"l/k-own":     `type: {type: "string" type_name: "d"}`,
 				"l/mandatory": `type: {type: "string" type_name: "d"} is_mandatory: true`,
 				"l/optional":  `type: {type: "string" type_name: "d"} default: "x"`,
 				"l/own":       `type: {type: "string" type_name: "d"} default: "y"`,
