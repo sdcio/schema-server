@@ -296,9 +296,15 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 	}
 	// schemaObjectsPrefix [1]$Name@$Vendor@$Version:::
 	schemaObjectsPrefix := buildEntryKey(schemaKey, []string{""})
-	// schemaPrefix [0]$Name@$Vendor@$Version
-	schemaPrefix := buildSchemaKey(schemaKey)
-	err := s.db.DropPrefix(schemaObjectsPrefix, schemaPrefix)
+	err := s.db.DropPrefix(schemaObjectsPrefix)
+	if err != nil {
+		return nil, err
+	}
+	// The schema key has no terminator, as a prefix it would also match longer versions.
+	// It goes last, so that a delete that failed halfway can be repeated.
+	err = s.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete(buildSchemaKey(schemaKey))
+	})
 	if err != nil {
 		return nil, err
 	}
