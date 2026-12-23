@@ -1,4 +1,4 @@
-// Copyright 2024 Nokia
+// Copyright 2026 Nokia
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -212,6 +212,31 @@ func testValueRules(t *testing.T, newStore NewStore) {
 				"b": `type: {type: "leafref" type_name: "leafref" leafref: "../c"
 					leafref_target_type: {type: "instance-identifier" type_name: "i"}} reference: "m/a"`,
 				"c": `type: {type: "instance-identifier" type_name: "i"} reference: "n/b"`,
+			},
+		},
+		{
+			// RFC 7950 section 6.4.1: the prefix decides which c is meant
+			name: "leafref to one of two nodes with the same name",
+			body: `import n { prefix n; } container c { leaf a { type string; } }
+				leaf other { type leafref { path "/n:c/n:a"; } } leaf own { type leafref { path "/c/a"; } }`,
+			more: map[string]string{"n.yang": `module n { yang-version 1.1; namespace "urn:n"; prefix n;
+				container c { leaf a { type boolean; } } }`},
+			want: map[string]string{
+				"other": `type: {type: "leafref" type_name: "leafref" leafref: "/n:c/n:a"
+					leafref_target_type: {type: "boolean" type_name: "boolean"}}`,
+				"own": `type: {type: "leafref" type_name: "leafref" leafref: "/c/a"
+					leafref_target_type: {` + strType + `}}`,
+			},
+		},
+		{
+			// RFC 7950 section 7.20.3
+			name: "deviation of one user of a grouping",
+			body: `grouping g { leaf a { type boolean; } } container one { uses g; } container two { uses g; }`,
+			more: map[string]string{"dev.yang": `module dev { yang-version 1.1; namespace "urn:dev"; prefix d; import m { prefix m; }
+				deviation "/m:one/m:a" { deviate add { default true; units "x"; } } }`},
+			want: map[string]string{
+				"one/a": `type: {type: "boolean" type_name: "boolean"} default: "true" units: "x"`,
+				"two/a": `type: {type: "boolean" type_name: "boolean"}`,
 			},
 		},
 		{

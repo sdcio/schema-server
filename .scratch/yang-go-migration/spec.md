@@ -1,6 +1,6 @@
 # Migration from goyang to yang-go
 
-Status: agreed, not implemented
+Status: phase 1 implemented, not released
 
 schema-server compiles YANG with a fork of `goyang` and works around its gaps in many places. This spec replaces it with `yang-go`, then replaces the protobuf contract and the store. Terms are defined in [CONTEXT.md](../../CONTEXT.md). The reasons for the two main decisions are in [ADR 0002](../../docs/adr/0002-compile-with-yang-go.md) and [ADR 0003](../../docs/adr/0003-separate-storage-and-transport.md).
 
@@ -54,7 +54,7 @@ schema-server must depend on a tagged version. A local `replace` cannot be merge
 ### Compilation and errors
 
 - The policy is `Tolerant`.
-- An error that remains means that there is no schema. The error of `CreateSchema` lists every such diagnostic with file, line and code. Users work around it with `excludes` or a patch module.
+- An error that remains means that there is no schema. The error of `CreateSchema` lists such diagnostics with file, line and code, up to 6 KB, because gRPC clients drop larger errors. The log has the rest. Users work around it with `excludes` or a patch module.
 - Warnings are logged through `logr`, as a count for each code.
 - At most two schemas are loaded at a time by default. The limit is configurable and does not affect queries.
 
@@ -86,7 +86,7 @@ schema-server must depend on a tagged version. A local `replace` cannot be merge
 
 - All `goyang` workarounds are deleted: the synthetic tree, the reference annotations, leafref normalisation, the choice and case walks, the reading of `Extra`, and prefix resolution.
 - The exported functions of `pkg/schema` that use `goyang` types change without a compatibility layer.
-- The mapping to the current protobuf is one package that phase 2 deletes.
+- The mapping to the current protobuf is in `pkg/schema`, which also selects the modules and reports the diagnostics. Phase 2 replaces only the mapping.
 
 ### Existing stores
 

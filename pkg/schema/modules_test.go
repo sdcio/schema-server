@@ -22,7 +22,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
+	"github.com/sdcio/logger"
 	"github.com/sdcio/schema-server/pkg/config"
+	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 )
 
 // module returns a YANG module with a container that has its name.
@@ -226,6 +230,33 @@ func TestNewSchema_Modules(t *testing.T) {
 				t.Errorf("nodes = %q, want %q", nodes, tt.nodes)
 			}
 		})
+	}
+}
+
+// An import of a revision that is not there uses the newest one, with a warning.
+func TestNewSchema_ImportOfMissingRevision(t *testing.T) {
+	dir, libs := t.TempDir(), t.TempDir()
+	write(t, dir, "m.yang", module("m", `import lib { prefix l; revision-date 2022-01-01; } leaf typed { type l:t; }`))
+	write(t, libs, "a.yang", module("lib", `revision 2020-01-01; typedef t { type string; }`))
+	write(t, libs, "b.yang", module("lib", `revision 2024-01-01; typedef t { type boolean; }`))
+	var lines []string
+	log := logr.New(funcr.New(func(_, args string) { lines = append(lines, args) }, funcr.Options{}).GetSink())
+	ctx := logger.IntoContext(context.Background(), log)
+	sc, err := NewSchema(ctx, &config.SchemaConfig{
+		Files: []string{filepath.Join(dir, "m.yang")}, Directories: []string{libs},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := sc.Elem(&sdcpb.Path{Elem: []*sdcpb.PathElem{{Name: "typed"}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.GetField().GetType().GetType(); got != "boolean" {
+		t.Errorf("type = %q, want boolean of the newest revision", got)
+	}
+	if got := linesWith(lines, "warnings"); len(got) != 1 {
+		t.Errorf("log = %q, want one line for the warning", lines)
 	}
 }
 

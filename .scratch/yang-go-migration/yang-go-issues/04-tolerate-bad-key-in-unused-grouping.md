@@ -1,6 +1,6 @@
 # Tolerate a bad key in an unused grouping
 
-Status: draft for yang-go
+Status: implemented in yang-go
 Blocked by: none
 
 ## What

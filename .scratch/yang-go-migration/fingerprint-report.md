@@ -4,7 +4,7 @@ This report compares the `goyang` build (commit `35fb5b8`) with the `yang-go` bu
 
 ## Result
 
-- Every difference in the six sets has an explanation. For three kinds it comes from RFC 7950, because the table in the spec has no exact row. They are marked with "no row".
+- Every difference in the six sets has an explanation. The rules are in the table of the spec.
 - One fault was found and fixed: a key leaf with its own `default` still reported it. Both builds did this, so the comparison does not show it.
 - The example resource for SR Linux 24.10.1 does not load. `goyang` loads it. The fault is in the patch of sdcio, not in `yang-go`.
 - The other examples for SR OS, Juniper and Arista load, and so do the OpenConfig models of SR Linux 25.10.3.
@@ -28,15 +28,15 @@ The numbers are nodes. A node can be in several rows. Arista is compared with th
 | Main module instead of submodule | 354 | 512 | 354 | 0 | 0 | 528 |
 | Module of an identity of a submodule | 0 | 8 | 0 | 0 | 0 | 10 |
 | Units of the typedef | 64 | 364 | 76 | 1233 | 0 | 406 |
-| Units of the leaf itself (no row) | 670 | 654 | 992 | 9172 | 21998 | 881 |
+| Units of the leaf itself | 670 | 654 | 992 | 9172 | 21998 | 881 |
 | Inverted patterns | 0 | 0 | 92 | 0 | 0 | 0 |
 | References from state leaves | 20 | 348 | 32 | 63 | 0 | 444 |
 | Typedef default of a key leaf | 0 | 0 | 2 | 51 | 0 | 5 |
 | Elements of a case | 0 | 0 | 0 | 0 | 48 | 0 |
 | Modules that are only imported, with their nodes | 6 | 39 | 6 | 56 | 1 | 2 |
 | RPCs | 0 | 0 | 0 | 0 | 0 | 13 |
-| `max-elements` of a deviation (no row) | 0 | 0 | 0 | 0 | 0 | 31 |
-| Target of a leafref in another module (no row) | 0 | 0 | 0 | 0 | 0 | 2 |
+| `max-elements` of a deviation | 0 | 0 | 0 | 0 | 0 | 31 |
+| Target of a leafref in another module | 0 | 0 | 0 | 0 | 0 | 2 |
 | Same name from two modules | 0 | 0 | 0 | 0 | 0 | 0 or 72 |
 
 The list of modules in the root and the list of children of `ietf-netconf` also differ. This follows from the modules and RPCs that are gone.

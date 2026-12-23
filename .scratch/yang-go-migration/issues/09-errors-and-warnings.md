@@ -9,6 +9,6 @@
 **Status:** resolved
 
 - [x] Models are compiled with the `Tolerant` policy
-- [x] If errors remain, there is no schema, and the error lists each one with file, line and code
+- [x] If errors remain, there is no schema, and the error lists them with file, line and code, up to 6 KB; the log has the rest
 - [x] Warnings are logged through `logr` as a count for each code
 - [x] A failed load leaves nothing behind in either store, also if it fails while the persistent store is written

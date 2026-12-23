@@ -1,6 +1,6 @@
 # Tolerate whitespace around a default
 
-Status: draft for yang-go
+Status: implemented in yang-go
 Blocked by: none
 
 ## What

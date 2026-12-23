@@ -1,6 +1,6 @@
 # Implement modules that implemented ones refer to
 
-Status: draft for yang-go
+Status: implemented in yang-go
 Blocked by: 01
 
 ## What

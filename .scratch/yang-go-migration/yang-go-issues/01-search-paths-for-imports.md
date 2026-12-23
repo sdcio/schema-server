@@ -1,6 +1,6 @@
 # Resolve imports from search paths
 
-Status: draft for yang-go
+Status: implemented in yang-go
 Blocked by: none
 
 ## What

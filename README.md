@@ -35,6 +35,8 @@ A schema in the configuration, and in a request to create one, has three lists o
     - ./lab/common/yang/srl-23.10.1/srl_nokia/models
   directories:
     - ./lab/common/yang/srl-23.10.1/ietf
+    - ./lab/common/yang/srl-23.10.1/openconfig/extensions
+    - ./lab/common/yang/srl-23.10.1/openconfig/openconfig-extensions.yang
   excludes:
     - .*tools.*
 ```

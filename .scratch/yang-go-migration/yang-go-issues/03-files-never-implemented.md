@@ -1,6 +1,6 @@
 # Files that are never implemented
 
-Status: draft for yang-go
+Status: implemented in yang-go
 Blocked by: 01, 02
 
 ## What

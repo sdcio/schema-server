@@ -571,7 +571,7 @@ OUTER:
 						req.GetPathElement()[i], strings.Join(missing, ", "))
 				}
 				p.Elem[len(p.GetElem())-1].Key = make(map[string]string, len(keys))
-				// assumes keys are sorted by name
+				// the values are in the order of the key statement
 				for _, schemaKey := range keys {
 					p.Elem[len(p.GetElem())-1].Key[schemaKey.GetName()] = req.GetPathElement()[i+1]
 					i++
