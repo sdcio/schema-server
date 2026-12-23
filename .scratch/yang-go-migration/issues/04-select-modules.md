@@ -11,6 +11,7 @@
 - [ ] Files without excludes are implemented; a module that is only in a directory is import-only
 - [ ] An imported module that is augmented, deviated or the target of a leafref is promoted
 - [ ] An excluded file that an import or include needs is used, but adds no nodes
+- [ ] The directory of a listed file is a search path too, as with `goyang`; other modules there are not implemented
 - [ ] Of several revisions of a module, the newest is implemented, whatever the order of the files
 - [ ] An entry in `directories` that is a file also makes its directory a search path
 - [ ] The native models of SR Linux 25.10.3 load in about the time that yang-go alone needs

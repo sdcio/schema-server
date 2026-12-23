@@ -43,6 +43,8 @@ schema-server must depend on a tagged version. A local `replace` cannot be merge
 - `files` without `excludes` are Implemented Modules.
 - `directories` are search paths. What is found there is import-only, or promoted by the rule above. A module whose nodes are wanted for their own sake belongs in `files`.
 - An entry in `directories` that is a file also makes the directory of that file a search path, as today.
+- The directory of a file in `files` is a search path too, as today.
+- If an import names a revision that is not there, the newest one is used, with a warning.
 - `excludes` keep a file out of the model. If an import or include needs it, it is used as a "never implemented" file, so that the model loads.
 - Of several revisions of a module, the newest is implemented. `goyang` can pick an older one at random.
 - The file system given to yang-go contains only the configured files and directories, never `/`. yang-go searches it for submodules: SR Linux took 14 s with `/` and 0.12 s with the model directory.
@@ -72,6 +74,7 @@ schema-server must depend on a tagged version. A local `replace` cannot be merge
 
 - **Lookup of a hidden node:** the error says that the device does not support it.
 - **Same name from several modules:** the node of the module of the parent wins, then the first by module name, with `ietf` and `iana` last. A warning is logged. Phase 2 removes this limit.
+- **Modules of the root:** only Implemented Modules. `goyang` also lists those that are only imported.
 - **Root:** `__root__` and one container for each module stay until phase 2.
 - **RPCs and notifications:** they are left out in phase 1. Today they appear as containers, which nothing uses.
 
