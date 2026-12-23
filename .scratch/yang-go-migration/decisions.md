@@ -86,4 +86,5 @@ Random lookups in today's store, SR OS 25.7.R1, 55,000 paths, no cache in front:
 - **Import of a revision that is not there:** the referenced revision is used if it is available, otherwise the newest one, with a warning.
 - **Newest revision:** a module in `files` wins over a newer one that is only in a directory. Among those in directories, the newest wins.
 - **Leafrefs from an imported type:** a leaf of an implemented module whose type comes from another module, such as `if:interface-ref`, promotes the module that the path refers to. `excludes` can prevent it.
+- **Two more tolerances**, besides those of round 1: a deviation whose target does not exist is skipped, and an `if-feature` with an undefined feature has no effect. Both give a warning. The examples of config-server for SR Linux 24.10.1 and OcNOS need them. The patch for SR Linux needs a correction as well, because a skipped deviation has no effect.
 - **Bugs of the stores** that are not caused by the compiler are fixed on `main`.

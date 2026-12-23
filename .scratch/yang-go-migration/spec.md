@@ -34,6 +34,8 @@ There is no release with both compilers and no time with two versions of the pro
 3. **Never implemented:** the caller can name files that must not be implemented. They still provide types and groupings. An augment into such a module and a deviation of it are skipped with a warning; a leafref into it has no target, also with a warning.
 4. **Tolerances, only under `Tolerant`:** a bad `key` in a grouping that nothing uses (`arista-rcf` in Arista 4.31.1F), and whitespace around a default (`"10 "` in `sonic-asic-sensors`).
 
+5. **More tolerances under `Tolerant`**, each with a warning: a deviation whose target does not exist is skipped, an `if-feature` with an undefined feature has no effect, and an import of a revision that is not there uses the newest one.
+
 schema-server must depend on a tagged version. A local `replace` cannot be merged, so the work of phase 1 stays on one branch until yang-go has a tag.
 
 ## Phase 1: the new compiler
