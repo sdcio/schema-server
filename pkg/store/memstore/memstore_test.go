@@ -12,12 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package memstore_test
+package memstore
 
 import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,11 +26,60 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/sdcio/schema-server/pkg/config"
 	"github.com/sdcio/schema-server/pkg/store"
-	"github.com/sdcio/schema-server/pkg/store/memstore"
+	"github.com/sdcio/schema-server/pkg/store/internal/storetest"
 	"github.com/sdcio/schema-server/pkg/utils"
 )
 
+func TestStore(t *testing.T) {
+	storetest.Run(t, New())
+}
+
+func newStore(*testing.T) store.Store { return New() }
+
+func TestStore_WhileLoading(t *testing.T) {
+	gate := storetest.NewGate(false)
+	storetest.RunWhileLoading(t, New(store.WithCompiler(gate.Compile), store.WithMaxParallelLoads(1)), gate)
+}
+
+func TestReloadSchema_DeletedWhileItCompiles(t *testing.T) {
+	ctx := context.Background()
+	var s store.Store
+	compiled := 0
+	s = New(store.WithCompiler(func(ctx context.Context, cfg *config.SchemaConfig) (store.CompiledSchema, error) {
+		if compiled++; compiled == 2 {
+			if _, err := s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{Schema: storetest.Schema()}); err != nil {
+				t.Error(err)
+			}
+		}
+		return store.Compile(ctx, cfg)
+	}))
+	if _, err := s.CreateSchema(ctx, storetest.CreateRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReloadSchema(ctx, &sdcpb.ReloadSchemaRequest{Schema: storetest.Schema()}); err == nil {
+		t.Error("ReloadSchema() has no error for a deleted schema")
+	}
+	list, err := s.ListSchema(ctx, &sdcpb.ListSchemaRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.GetSchema()) != 0 {
+		t.Errorf("the deleted schema is back: %v", list.GetSchema())
+	}
+}
+
+func TestStore_Rules(t *testing.T) {
+	storetest.RunRules(t, newStore)
+}
+
+func TestStore_Paths(t *testing.T) {
+	storetest.RunPaths(t, newStore, false)
+}
+
+// Reload compiles the configuration of the schema that it replaces, so the
+// compiler may not spoil it.
 func TestReloadSchemaAfterFailedReload(t *testing.T) {
 	ctx := context.Background()
 	file := filepath.Join(t.TempDir(), "small.yang")
@@ -42,7 +92,7 @@ func TestReloadSchemaAfterFailedReload(t *testing.T) {
 	}
 	writeModule()
 
-	s := memstore.New()
+	s := New()
 	sc := &sdcpb.Schema{Name: "small", Vendor: "test", Version: "1.0"}
 	if _, err := s.CreateSchema(ctx, &sdcpb.CreateSchemaRequest{Schema: sc, File: []string{file}}); err != nil {
 		t.Fatalf("CreateSchema() returned unexpected error: %v", err)
@@ -117,16 +167,16 @@ func TestToPath(t *testing.T) {
 		"some key values":         {elems: []string{"l", "1"}, want: "l[a=1]"},
 		"all key values":          {elems: []string{"l", "1", "2"}, want: "l[a=1][b=2]"},
 		"leaf after keys":         {elems: []string{"l", "1", "2", "v"}, want: "l[a=1][b=2]/v"},
-		"too many elements":       {elems: []string{"l", "1", "2", "v", "x"}, wantErr: "unknown element", wantCode: codes.Internal},
+		"too many elements":       {elems: []string{"l", "1", "2", "v", "x"}, wantErr: "not found", wantCode: codes.Internal},
 		"nested, no key value":    {elems: []string{"c", "l"}, want: "c/l"},
 		"nested, some key values": {elems: []string{"c", "l", "1"}, want: "c/l[a=1]"},
 		"nested, all key values":  {elems: []string{"c", "l", "1", "2"}, want: "c/l[a=1][b=2]"},
 		"nested, leaf":            {elems: []string{"c", "l", "1", "2", "v"}, want: "c/l[a=1][b=2]/v"},
-		"anyxml with module":      {elems: []string{"lists:any"}, wantErr: `unsupported element "any" in module "lists"`, wantCode: codes.Internal},
+		"anyxml with module":      {elems: []string{"lists:any"}, want: "lists:any"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			s := memstore.New()
+			s := New()
 			sc := createListSchema(t, s)
 			rsp, err := s.ToPath(context.Background(), &sdcpb.ToPathRequest{Schema: sc, PathElement: tt.elems})
 			if tt.wantErr != "" {
@@ -145,5 +195,18 @@ func TestToPath(t *testing.T) {
 				t.Errorf("ToPath() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestExpandPathWithoutPath(t *testing.T) {
+	s := New()
+	sc := createListSchema(t, s)
+	rsp, err := s.ExpandPath(context.Background(), &sdcpb.ExpandPathRequest{Schema: sc, Xpath: true})
+	if err != nil {
+		t.Fatalf("ExpandPath() returned unexpected error: %v", err)
+	}
+	want := []string{"lists/c/l[a=*][b=*]/v", "lists/l[a=*][b=*]/v"}
+	if got := rsp.GetXpath(); !slices.Equal(got, want) {
+		t.Errorf("ExpandPath() = %q, want %q", got, want)
 	}
 }

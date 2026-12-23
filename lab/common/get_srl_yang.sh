@@ -26,5 +26,3 @@ mkdir -p yang/srl-$1
 sudo docker cp $id:/opt/srlinux/models/. $SCRIPTPATH/yang/srl-$1
 sudo docker rm $id
 #docker image prune -f
-
-sudo sed -i 's|modifier "invert-match";|//modifier "invert-match";|g' $SCRIPTPATH/yang/srl-$1/srl_nokia/models/common/srl_nokia-common.yang

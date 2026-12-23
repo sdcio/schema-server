@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package persiststore_test
+package persiststore
 
 import (
 	"context"
@@ -24,28 +24,159 @@ import (
 	"testing"
 	"time"
 
+	badger "github.com/dgraph-io/badger/v4"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/sdcio/schema-server/pkg/config"
 	"github.com/sdcio/schema-server/pkg/store"
-	"github.com/sdcio/schema-server/pkg/store/persiststore"
+	"github.com/sdcio/schema-server/pkg/store/internal/storetest"
 	"github.com/sdcio/schema-server/pkg/utils"
 )
 
-func newStore(t *testing.T, cfg *config.SchemaPersistStoreCacheConfig) store.Store {
+func open(t *testing.T, path string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool, opts ...store.Option) *persistStore {
 	t.Helper()
-	s, err := persiststore.New(context.Background(), t.TempDir(), cfg, false)
+	s, err := New(context.Background(), path, cfg, readOnly, opts...)
 	if err != nil {
 		t.Fatalf("New() returned unexpected error: %v", err)
 	}
+	return s.(*persistStore)
+}
+
+// openEmpty returns an empty store that is closed when the test ends.
+func openEmpty(t *testing.T, cfg *config.SchemaPersistStoreCacheConfig, opts ...store.Option) *persistStore {
+	t.Helper()
+	s := open(t, t.TempDir(), cfg, false, opts...)
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {
 			t.Errorf("Close() returned unexpected error: %v", err)
 		}
 	})
 	return s
+}
+
+func withCache() *config.SchemaPersistStoreCacheConfig {
+	return &config.SchemaPersistStoreCacheConfig{TTL: time.Hour, Capacity: 1000, WithDescription: true}
+}
+
+func TestStore(t *testing.T) {
+	t.Run("with cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, withCache())) })
+	t.Run("without cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, nil)) })
+}
+
+func TestStore_Reopen(t *testing.T) {
+	path := t.TempDir()
+	s := open(t, path, nil, false)
+	if _, err := s.CreateSchema(context.Background(), storetest.CreateRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, path, nil, true)
+	defer s.Close()
+	storetest.RunQueries(t, s)
+}
+
+func TestStore_ReopenUnsupported(t *testing.T) {
+	path := t.TempDir()
+	s := open(t, path, nil, false)
+	storetest.CreateUnsupported(t, s)
+	want := dbKeys(t, s)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, path, withCache(), false)
+	defer s.Close()
+	storetest.RunUnsupported(t, s)
+	// opening a store removes what does not belong to a schema
+	if got := dbKeys(t, s); !slices.Equal(got, want) {
+		t.Errorf("keys = %q\nwant %q", got, want)
+	}
+}
+
+// If the keys change, formatVersion has to change too.
+func TestStore_Keys(t *testing.T) {
+	s := openEmpty(t, nil)
+	if _, err := s.CreateSchema(context.Background(), storetest.CreateRequest()); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	err := s.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+		for it.Rewind(); it.Valid(); it.Next() {
+			got = append(got, string(it.Item().Key()))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		nodes = "\x02test@sdcio@1.0:::"
+		list  = nodes + "base:::/interfaces/interface"
+	)
+	want := []string{
+		"\x01test@sdcio@1.0",
+		nodes + "__root__",
+		nodes + "base",
+		nodes + "base:::/interfaces",
+		list,
+		list + "/mtu",
+		list + "/name",
+		list + "/peer",
+		list + "/port",
+		list + "/speed",
+		list + "/statistics",
+		list + "/statistics/packets",
+		list + "/tag",
+		list + "/tunnel",
+		list + "/tunnel/source",
+		nodes + "base:::/system",
+		nodes + "base:::/system/hostname",
+		nodes + "ietf-ext",
+		nodes + "ietf-ext:::/system",
+		nodes + "ietf-ext:::/system/contact",
+		"\x03",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("keys = %q\nwant %q", got, want)
+	}
+}
+
+func newStore(t *testing.T) store.Store { return openEmpty(t, withCache()) }
+
+func TestStore_WhileLoading(t *testing.T) {
+	for name, whileSaving := range map[string]bool{"compile": false, "save": true} {
+		t.Run(name, func(t *testing.T) {
+			gate := storetest.NewGate(whileSaving)
+			// no cache, so that the queries read the db
+			s := openEmpty(t, nil, store.WithCompiler(gate.Compile), store.WithMaxParallelLoads(1))
+			storetest.RunWhileLoading(t, s, gate)
+		})
+	}
+}
+
+func TestDeleteSchema_UnknownLeavesNoLock(t *testing.T) {
+	s := openEmpty(t, nil)
+	_, err := s.DeleteSchema(context.Background(), &sdcpb.DeleteSchemaRequest{Schema: storetest.Schema()})
+	if err == nil {
+		t.Error("DeleteSchema() of an unknown schema has no error")
+	}
+	s.changes.Range(func(key, _ any) bool {
+		t.Errorf("lock for %v is kept", key)
+		return true
+	})
+}
+
+func TestStore_Rules(t *testing.T) {
+	storetest.RunRules(t, newStore)
+}
+
+func TestStore_Paths(t *testing.T) {
+	storetest.RunPaths(t, newStore, true)
 }
 
 // writeModule writes a module with the single top level leaf "value" of the given type.
@@ -109,7 +240,7 @@ func TestDropKeepsSchemaWithLongerVersion(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			s := newStore(t, nil)
+			s := openEmpty(t, nil)
 			file := filepath.Join(t.TempDir(), "small.yang")
 			writeModule(t, file, "string")
 			short := createSchema(t, s, "24.10.1", file)
@@ -129,7 +260,7 @@ func TestDropKeepsSchemaWithLongerVersion(t *testing.T) {
 }
 
 func TestCloseWithoutCache(t *testing.T) {
-	s, err := persiststore.New(context.Background(), t.TempDir(), nil, false)
+	s, err := New(context.Background(), t.TempDir(), nil, false)
 	if err != nil {
 		t.Fatalf("New() returned unexpected error: %v", err)
 	}
@@ -150,7 +281,7 @@ func TestNoStaleAnswersFromCache(t *testing.T) {
 	}
 	for name, replace := range tests {
 		t.Run(name, func(t *testing.T) {
-			s := newStore(t, &config.SchemaPersistStoreCacheConfig{TTL: time.Hour, Capacity: 10})
+			s := openEmpty(t, &config.SchemaPersistStoreCacheConfig{TTL: time.Hour, Capacity: 10})
 			file := filepath.Join(t.TempDir(), "small.yang")
 			writeModule(t, file, "string")
 			sc := createSchema(t, s, "1.0", file)
@@ -226,7 +357,7 @@ func TestToPath(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			s := newStore(t, nil)
+			s := openEmpty(t, nil)
 			sc := createListSchema(t, s)
 			rsp, err := s.ToPath(context.Background(), &sdcpb.ToPathRequest{Schema: sc, PathElement: tt.elems})
 			if tt.wantErr != "" {
@@ -249,7 +380,7 @@ func TestToPath(t *testing.T) {
 }
 
 func TestExpandPathWithoutPath(t *testing.T) {
-	s := newStore(t, nil)
+	s := openEmpty(t, nil)
 	sc := createListSchema(t, s)
 	rsp, err := s.ExpandPath(context.Background(), &sdcpb.ExpandPathRequest{Schema: sc, Xpath: true})
 	if err != nil {

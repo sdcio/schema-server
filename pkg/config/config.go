@@ -75,8 +75,14 @@ func (c *Config) validateSetDefaults() error {
 		c.GRPCServer.RPCTimeout = defaultRPCTimeout
 	}
 	if c.SchemaStore == nil {
-		c.SchemaStore = &SchemaStoreConfig{}
+		c.SchemaStore = &SchemaStoreConfig{MaxParallelLoads: DefaultMaxParallelLoads}
 		return nil
+	}
+	if c.SchemaStore.MaxParallelLoads < 0 {
+		return fmt.Errorf("max-parallel-loads of the schema store must be positive, not %d", c.SchemaStore.MaxParallelLoads)
+	}
+	if c.SchemaStore.MaxParallelLoads == 0 {
+		c.SchemaStore.MaxParallelLoads = DefaultMaxParallelLoads
 	}
 	var err error
 	for _, sc := range c.SchemaStore.Schemas {

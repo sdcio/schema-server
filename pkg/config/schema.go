@@ -24,6 +24,9 @@ import (
 const (
 	StoreTypePersistent = "persistent"
 	StoreTypeMemory     = "memory"
+	// DefaultMaxParallelLoads is low because loading a large schema, such as that
+	// of Juniper, takes about 2 GB of memory.
+	DefaultMaxParallelLoads = 2
 )
 
 var (
@@ -36,6 +39,8 @@ type SchemaStoreConfig struct {
 	Cache    *SchemaPersistStoreCacheConfig `json:"cache,omitempty"`
 	Schemas  []*SchemaConfig                `yaml:"schemas,omitempty" json:"schemas,omitempty"`
 	ReadOnly bool                           `yaml:"read-only,omitempty" json:"read-only,omitempty"`
+	// MaxParallelLoads is how many schemas are compiled and saved at the same time
+	MaxParallelLoads int `yaml:"max-parallel-loads,omitempty" json:"max-parallel-loads,omitempty"`
 }
 
 type SchemaPersistStoreCacheConfig struct {
@@ -45,12 +50,17 @@ type SchemaPersistStoreCacheConfig struct {
 }
 
 type SchemaConfig struct {
-	Name        string   `yaml:"name,omitempty" json:"name,omitempty"`
-	Vendor      string   `yaml:"vendor,omitempty" json:"vendor,omitempty"`
-	Version     string   `yaml:"version,omitempty" json:"version,omitempty"`
-	Files       []string `yaml:"files,omitempty" json:"files,omitempty"`
+	Name    string `yaml:"name,omitempty" json:"name,omitempty"`
+	Vendor  string `yaml:"vendor,omitempty" json:"vendor,omitempty"`
+	Version string `yaml:"version,omitempty" json:"version,omitempty"`
+	// Files are the modules of the schema, as files or directories
+	Files []string `yaml:"files,omitempty" json:"files,omitempty"`
+	// Directories are searched for imports and includes. What is only there is not
+	// part of the schema, unless a module of the schema refers to its nodes.
 	Directories []string `yaml:"directories,omitempty" json:"directories,omitempty"`
-	Excludes    []string `yaml:"excludes,omitempty" json:"excludes,omitempty"`
+	// Excludes are regular expressions for the paths of files that are not part of
+	// the schema
+	Excludes []string `yaml:"excludes,omitempty" json:"excludes,omitempty"`
 }
 
 func (sc *SchemaConfig) validateSetDefaults() error {

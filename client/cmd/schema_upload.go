@@ -127,9 +127,9 @@ var schemaUploadCmd = &cobra.Command{
 
 func init() {
 	schemaCmd.AddCommand(schemaUploadCmd)
-	schemaUploadCmd.Flags().StringArrayVarP(&schemaFiles, "file", "", []string{}, "path to file(s) containing a YANG module")
-	schemaUploadCmd.Flags().StringArrayVarP(&schemaDirs, "dir", "", []string{}, "path to file(s) containing a YANG module dependency")
-	schemaUploadCmd.Flags().StringArrayVarP(&schemaExcludes, "exclude", "", []string{}, "regex of modules names to be excluded")
+	schemaUploadCmd.Flags().StringArrayVarP(&schemaFiles, "file", "", []string{}, "file with a YANG module, or directory with modules, that is part of the schema")
+	schemaUploadCmd.Flags().StringArrayVarP(&schemaDirs, "dir", "", []string{}, "directory or file with YANG modules that are only imported")
+	schemaUploadCmd.Flags().StringArrayVarP(&schemaExcludes, "exclude", "", []string{}, "regular expression for the paths of files that are not part of the schema")
 	//
 	schemaUploadCmd.Flags().IntVarP(&uploadSize, "size", "", 1024*100, "upload chunk size")
 	schemaUploadCmd.Flags().StringVarP(&hashMethod, "hash", "", "md5", "hash method: md5, sha256 or sha512")
