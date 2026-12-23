@@ -6,8 +6,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] No package outside of `pkg/schema` imports `goyang`; today both stores do
-- [ ] Both stores use the interface
-- [ ] The existing tests pass without changes; the internal tests of `pkg/schema` stay until ticket 11
+- [x] No package outside of `pkg/schema` imports `goyang`; today both stores do
+- [x] Both stores use the interface
+- [x] The existing tests pass without changes; the internal tests of `pkg/schema` stay until ticket 11

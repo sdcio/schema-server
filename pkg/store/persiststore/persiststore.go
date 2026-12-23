@@ -27,7 +27,6 @@ import (
 	badger "github.com/dgraph-io/badger/v4"
 	"github.com/dgraph-io/badger/v4/options"
 	"github.com/jellydator/ttlcache/v3"
-	"github.com/openconfig/goyang/pkg/yang"
 	"github.com/sdcio/logger"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/grpc/codes"
@@ -64,10 +63,12 @@ type persistStore struct {
 	cfn                  context.CancelFunc
 	db                   *badger.DB
 	cache                *ttlcache.Cache[cacheKey, *sdcpb.GetSchemaResponse]
+	// compile is a field so that tests can choose another compiler
+	compile store.CompileFunc
 }
 
 func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) (store.Store, error) {
-	s := &persistStore{path: p}
+	s := &persistStore{path: p, compile: store.Compile}
 	var err error
 	s.readOnly = readOnly
 
@@ -217,7 +218,7 @@ func (s *persistStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchema
 	case req.GetSchema().GetVersion() == "":
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
-	sc, err := schema.NewSchema(ctx,
+	sc, err := s.compile(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -235,7 +236,7 @@ func (s *persistStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchema
 	if err != nil {
 		return nil, err
 	}
-	logger.FromContext(ctx).Info("schema saved", "schema", sc.UniqueName(""), "duration", time.Since(now).String())
+	logger.FromContext(ctx).Info("schema saved", "schema", store.Key(sc).String(), "duration", time.Since(now).String())
 	return &sdcpb.CreateSchemaResponse{
 		Schema: reqSchema,
 	}, nil
@@ -249,7 +250,7 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 		return nil, err
 	}
 	// parse
-	sc, err := schema.NewSchema(ctx,
+	sc, err := s.compile(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -273,7 +274,7 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 	if err != nil {
 		return nil, err
 	}
-	logger.FromContext(ctx).Info("schema saved", "schema", sc.UniqueName(""), "duration", time.Since(now).String())
+	logger.FromContext(ctx).Info("schema saved", "schema", store.Key(sc).String(), "duration", time.Since(now).String())
 	return &sdcpb.ReloadSchemaResponse{}, nil
 }
 
@@ -305,37 +306,31 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 	return &sdcpb.DeleteSchemaResponse{}, nil
 }
 
-func (s *persistStore) AddSchema(sc *schema.Schema) error {
+func (s *persistStore) AddSchema(sc store.CompiledSchema) error {
 	sck := store.Key(sc)
 	// TODO: delete all
-	e, err := sc.GetEntry(nil)
-	if err != nil {
-		return err
-	}
 
 	wb := s.db.NewWriteBatch()
 	defer wb.Cancel()
 
-	err = s.addSchemaElem(wb, sc, e)
+	err := sc.Walk(func(path []string, e *sdcpb.SchemaElem) error {
+		return s.addSchemaElem(wb, sck, path, e)
+	})
 	if err != nil {
 		return err
 	}
+	cfg := sc.Config()
 	err = s.addSchema(wb, sck,
 		map[string][]string{
-			"files":       sc.Files(),
-			"directories": sc.Dirs(),
-			"excludes":    sc.Excludes(),
+			"files":       cfg.Files,
+			"directories": cfg.Directories,
+			"excludes":    cfg.Excludes,
 		})
 	if err != nil {
 		return err
 	}
 
-	err = wb.Flush()
-	if err != nil {
-		return err
-	}
-	sc.Reset()
-	return nil
+	return wb.Flush()
 }
 
 func (s *persistStore) GetSchemaElements(ctx context.Context, req *sdcpb.GetSchemaRequest) (chan *sdcpb.SchemaElem, error) {
@@ -570,41 +565,16 @@ func addPath(rsp *sdcpb.ExpandPathResponse, p *sdcpb.Path, dt sdcpb.DataType, is
 }
 
 // helpers
-func (s *persistStore) addSchemaElem(wb *badger.WriteBatch, sc *schema.Schema, e *yang.Entry) error {
-	// skip choice and case from paths
-	if e.IsChoice() || e.IsCase() {
-		for _, ee := range e.Dir {
-			err := s.addSchemaElem(wb, sc, ee)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+func (s *persistStore) addSchemaElem(wb *badger.WriteBatch, sck store.SchemaKey, path []string, e *sdcpb.SchemaElem) error {
+	// the root has no path, but a key needs one
+	if len(path) == 0 {
+		path = []string{schema.RootName}
 	}
-	// build entry key
-	key := buildEntryKey(store.Key(sc), getEntryPath(e))
-	// get entry proto
-	se, err := sc.SchemaElemFromYEntry(e, true)
+	b, err := proto.Marshal(e)
 	if err != nil {
 		return err
 	}
-	b, err := proto.Marshal(se)
-	if err != nil {
-		return err
-	}
-	// store entry proto bytes
-	err = wb.Set(key, b)
-	if err != nil {
-		return err
-	}
-	// do the same for entry children
-	for _, ee := range e.Dir {
-		err = s.addSchemaElem(wb, sc, ee)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return wb.Set(buildEntryKey(sck, path), b)
 }
 
 // save schema name with prefix 1
@@ -643,35 +613,6 @@ func buildEntryKey(sc store.SchemaKey, pes []string) []byte {
 
 func schemaKeyString(sc store.SchemaKey) string {
 	return sc.Name + "@" + sc.Vendor + "@" + sc.Version
-}
-
-func getEntryPath(e *yang.Entry) []string {
-	rs := make([]string, 0, 1)
-	rs = append(rs, e.Name)
-	for {
-		// done
-		if e.Parent == nil {
-			break
-		}
-		// done
-		if e.Parent.Name == schema.RootName {
-			break
-		}
-		// skip choice and case
-		for e.Parent.IsCase() || e.Parent.IsChoice() {
-			e = e.Parent
-		}
-		rs = append(rs, e.Parent.Name)
-		e = e.Parent
-	}
-	reverse(rs)
-	return rs
-}
-
-func reverse(arr []string) {
-	for i := 0; i < len(arr)/2; i++ {
-		arr[i], arr[len(arr)-i-1] = arr[len(arr)-i-1], arr[i]
-	}
 }
 
 func (s *persistStore) openDB(ctx context.Context) (*badger.DB, error) {

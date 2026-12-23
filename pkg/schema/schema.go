@@ -137,35 +137,3 @@ func (s *Schema) Dirs() []string {
 func (s *Schema) Excludes() []string {
 	return s.config.Excludes
 }
-
-func (s *Schema) Walk(e *yang.Entry, fn func(ec *yang.Entry) error) error {
-	if e == nil {
-		e = s.root
-	}
-	var err error
-	if e.IsCase() || e.IsChoice() {
-		for _, ee := range e.Dir {
-			err = s.Walk(ee, fn)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	err = fn(e)
-	if err != nil {
-		return err
-	}
-	for _, e := range e.Dir {
-		err = s.Walk(e, fn)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Schema) Reset() {
-	s.modules = nil
-	s.root = nil
-}

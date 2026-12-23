@@ -19,27 +19,28 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/openconfig/goyang/pkg/yang"
 	"github.com/sdcio/logger"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/sdcio/schema-server/pkg/config"
-	"github.com/sdcio/schema-server/pkg/schema"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/utils"
 )
 
 type memStore struct {
 	ms      *sync.RWMutex
-	schemas map[store.SchemaKey]*schema.Schema
+	schemas map[store.SchemaKey]store.CompiledSchema
+	// compile is a field so that tests can choose another compiler
+	compile store.CompileFunc
 }
 
 func New() store.Store {
 	return &memStore{
 		ms:      &sync.RWMutex{},
-		schemas: map[store.SchemaKey]*schema.Schema{},
+		schemas: map[store.SchemaKey]store.CompiledSchema{},
+		compile: store.Compile,
 	}
 }
 
@@ -50,17 +51,11 @@ func (s *memStore) GetSchema(ctx context.Context, req *sdcpb.GetSchemaRequest) (
 	if reqSchema == nil {
 		return nil, status.Error(codes.InvalidArgument, "missing schema details")
 	}
-	pes := utils.ToStrings(req.GetPath(), false, true)
-
 	sc, ok := s.schemas[store.SchemaKey{Name: reqSchema.Name, Vendor: reqSchema.Vendor, Version: reqSchema.Version}]
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "unknown schema %v", reqSchema)
 	}
-	e, err := sc.GetEntry(pes)
-	if err != nil {
-		return nil, err
-	}
-	schemElem, err := sc.SchemaElemFromYEntry(e, req.GetWithDescription())
+	schemElem, err := sc.Elem(req.GetPath(), req.GetWithDescription())
 	if err != nil {
 		return nil, err
 	}
@@ -95,12 +90,7 @@ func (s *memStore) ListSchema(ctx context.Context, req *sdcpb.ListSchemaRequest)
 		Schema: make([]*sdcpb.Schema, 0, len(s.schemas)),
 	}
 	for _, sc := range s.schemas {
-		rsp.Schema = append(rsp.Schema,
-			&sdcpb.Schema{
-				Name:    sc.Name(),
-				Vendor:  sc.Vendor(),
-				Version: sc.Version(),
-			})
+		rsp.Schema = append(rsp.Schema, sc.Config().GetSchema())
 	}
 	return rsp, nil
 }
@@ -116,15 +106,11 @@ func (s *memStore) GetSchemaDetails(ctx context.Context, req *sdcpb.GetSchemaDet
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "unknown schema %v", reqSchema)
 	}
+	cfg := sc.Config()
 	rsp := &sdcpb.GetSchemaDetailsResponse{
-		Schema: &sdcpb.Schema{
-			Name:    sc.Name(),
-			Vendor:  sc.Vendor(),
-			Version: sc.Version(),
-			Status:  0,
-		},
-		File:      sc.Files(),
-		Directory: sc.Dirs(),
+		Schema:    cfg.GetSchema(),
+		File:      cfg.Files,
+		Directory: cfg.Directories,
 	}
 	//
 	return rsp, nil
@@ -149,7 +135,7 @@ func (s *memStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchemaRequ
 	case req.GetSchema().GetVersion() == "":
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
-	sc, err := schema.NewSchema(ctx,
+	sc, err := s.compile(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -185,7 +171,7 @@ func (s *memStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchemaRequ
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "unknown schema %v", reqSchema)
 	}
-	nsc, err := sc.Reload(ctx)
+	nsc, err := s.compile(ctx, sc.Config())
 	if err != nil {
 		return nil, err
 	}
@@ -240,10 +226,7 @@ func (s *memStore) ToPath(ctx context.Context, req *sdcpb.ToPathRequest) (*sdcpb
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
 	}
-	p := &sdcpb.Path{
-		Elem: make([]*sdcpb.PathElem, 0),
-	}
-	err := sc.BuildPath(req.GetPathElement(), p)
+	p, err := sc.ToPath(req.GetPathElement())
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "%v", err)
 	}
@@ -293,7 +276,7 @@ func (s *memStore) ExpandPath(ctx context.Context, req *sdcpb.ExpandPathRequest)
 	return rsp, nil
 }
 
-func (s *memStore) AddSchema(sc *schema.Schema) error {
+func (s *memStore) AddSchema(sc store.CompiledSchema) error {
 	s.ms.Lock()
 	defer s.ms.Unlock()
 	s.schemas[store.Key(sc)] = sc
@@ -311,42 +294,16 @@ func (s *memStore) GetSchemaElements(ctx context.Context, req *sdcpb.GetSchemaRe
 	if !ok {
 		return nil, status.Errorf(codes.InvalidArgument, "unknown schema %v", reqSchema)
 	}
-	pes := utils.ToStrings(req.GetPath(), false, true)
-
-	sch := make(chan *sdcpb.SchemaElem)
-	ych := make(chan *yang.Entry)
-	wg := new(sync.WaitGroup)
-	wg.Add(2)
-	log := logger.FromContext(ctx)
-	go func() {
-		defer wg.Done()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case e, ok := <-ych:
-				if !ok {
-					return
-				}
-				schemElem, err := sc.SchemaElemFromYEntry(e, req.GetWithDescription())
-				if err != nil {
-					log.Error(err, "failed getting entries from schema")
-				}
-				sch <- schemElem
-			}
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		err := sc.GetEntryCh(pes, ych)
-		if err != nil {
-			log.Error(err, "failed getting entries from schema")
-		}
-	}()
-	go func() {
-		wg.Wait()
-		defer close(sch)
-	}()
+	elems, err := sc.ElemsOnPath(req.GetPath(), req.GetWithDescription())
+	if err != nil {
+		logger.FromContext(ctx).Error(err, "failed getting entries from schema")
+	}
+	// the buffer holds all elements, so no goroutine has to wait for the reader
+	sch := make(chan *sdcpb.SchemaElem, len(elems))
+	for _, elem := range elems {
+		sch <- elem
+	}
+	close(sch)
 
 	return sch, nil
 }
