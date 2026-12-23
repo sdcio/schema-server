@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
@@ -129,5 +130,36 @@ func TestCloseWithoutCache(t *testing.T) {
 	}
 	if err := s.Close(); err != nil {
 		t.Errorf("Close() returned unexpected error: %v", err)
+	}
+}
+
+func TestNoStaleAnswersFromCache(t *testing.T) {
+	tests := map[string]func(t *testing.T, s store.Store, sc *sdcpb.Schema, file string){
+		"delete and create": func(t *testing.T, s store.Store, sc *sdcpb.Schema, file string) {
+			deleteSchema(t, s, sc)
+			createSchema(t, s, sc.GetVersion(), file)
+		},
+		"reload": func(t *testing.T, s store.Store, sc *sdcpb.Schema, _ string) {
+			reloadSchema(t, s, sc)
+		},
+	}
+	for name, replace := range tests {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t, &config.SchemaPersistStoreCacheConfig{TTL: time.Hour, Capacity: 10})
+			file := filepath.Join(t.TempDir(), "small.yang")
+			writeModule(t, file, "string")
+			sc := createSchema(t, s, "1.0", file)
+			// fills the cache
+			if got := leafType(t, s, sc); got != "string" {
+				t.Fatalf("leaf type = %q, want %q", got, "string")
+			}
+
+			writeModule(t, file, "boolean")
+			replace(t, s, sc, file)
+
+			if got := leafType(t, s, sc); got != "boolean" {
+				t.Errorf("leaf type = %q, want %q", got, "boolean")
+			}
+		})
 	}
 }

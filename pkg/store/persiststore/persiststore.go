@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	badger "github.com/dgraph-io/badger/v4"
@@ -64,6 +65,9 @@ type persistStore struct {
 	cfn                  context.CancelFunc
 	db                   *badger.DB
 	cache                *ttlcache.Cache[cacheKey, *sdcpb.GetSchemaResponse]
+	// cacheFill is read locked from reading the db until the answer is cached,
+	// so that no lookup can put an old answer back after its schema was dropped.
+	cacheFill sync.RWMutex
 }
 
 func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) (store.Store, error) {
@@ -296,6 +300,8 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 	if !s.HasSchema(schemaKey) {
 		return nil, status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
 	}
+	// also after an error, part of the schema may be gone by then
+	defer s.dropCached(schemaKey)
 	// schemaObjectsPrefix [1]$Name@$Vendor@$Version:::
 	schemaObjectsPrefix := buildEntryKey(schemaKey, []string{""})
 	err := s.db.DropPrefix(schemaObjectsPrefix)
@@ -311,6 +317,21 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 		return nil, err
 	}
 	return &sdcpb.DeleteSchemaResponse{}, nil
+}
+
+// dropCached removes the cached answers of a schema.
+// It must run after the schema was deleted from the db.
+func (s *persistStore) dropCached(sck store.SchemaKey) {
+	if s.cache == nil {
+		return
+	}
+	s.cacheFill.Lock()
+	defer s.cacheFill.Unlock()
+	for _, k := range s.cache.Keys() {
+		if k.SchemaKey == sck {
+			s.cache.Delete(k)
+		}
+	}
 }
 
 func (s *persistStore) AddSchema(sc *schema.Schema) error {
@@ -760,6 +781,8 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 			}
 			return rsp, nil
 		}
+		s.cacheFill.RLock()
+		defer s.cacheFill.RUnlock()
 	}
 	var err error
 	sce := new(sdcpb.SchemaElem)
