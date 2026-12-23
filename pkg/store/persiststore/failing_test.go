@@ -196,6 +196,7 @@ func TestAddSchema_SameSchemaAtOnce(t *testing.T) {
 // Badger's DropPrefix would make the writes of the other schemas fail.
 func TestStore_ChangesOfOtherSchemas(t *testing.T) {
 	s := openEmpty(t, nil)
+	want := dbKeys(t, s)
 	ctx := context.Background()
 	var wg sync.WaitGroup
 	for i := range 4 {
@@ -216,7 +217,7 @@ func TestStore_ChangesOfOtherSchemas(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got := dbKeys(t, s); len(got) != 0 {
-		t.Errorf("%d keys are left", len(got))
+	if got := dbKeys(t, s); !slices.Equal(got, want) {
+		t.Errorf("%d keys are left, want %d", len(got), len(want))
 	}
 }

@@ -86,4 +86,5 @@ Random lookups in today's store, SR OS 25.7.R1, 55,000 paths, no cache in front:
 - **Import of a revision that is not there:** the referenced revision is used if it is available, otherwise the newest one, with a warning.
 - **Newest revision:** a module in `files` wins over a newer one that is only in a directory. Among those in directories, the newest wins.
 - **Leafrefs from an imported type:** a leaf of an implemented module whose type comes from another module, such as `if:interface-ref`, promotes the module that the path refers to. `excludes` can prevent it.
+- **Stores of earlier releases** are refused, and the user clears the database and creates the schemas again. This replaces the rebuild that was agreed in round 1. The format version is one for the whole store.
 - **Bugs of the stores** that are not caused by the compiler are fixed on `main`.

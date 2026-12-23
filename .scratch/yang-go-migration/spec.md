@@ -86,7 +86,7 @@ schema-server must depend on a tagged version. A local `replace` cannot be merge
 
 ### Existing stores
 
-A stored schema has a format version. If it is old, the schema is rebuilt from the file lists in the store. If that fails, the old schema stays and an error is logged.
+The store has one format version. A store that has data but no version, or another version, is refused at the start, also if it is read-only, and nothing in it is changed. The error tells the user to delete the content of the directory and to create the schemas again. Nothing is migrated.
 
 ### Fingerprint
 
@@ -107,7 +107,7 @@ A program outside of CI writes the normalised protobuf output of the `goyang` bu
 ### Layers
 
 1. **yang-go schema:** exists only while a schema is loaded.
-2. **Internal node record:** what the store holds, one for each node, with a format version. An old version is rebuilt as in phase 1.
+2. **Internal node record:** what the store holds, one for each node. The store has a new format version, and one with another version is refused as in phase 1.
 3. **Transport protobuf:** made from the record for each request, in one mapping package.
 
 ### Store

@@ -96,7 +96,7 @@ func TestStore_ReopenUnsupported(t *testing.T) {
 	}
 }
 
-// Stores of earlier releases must stay readable, so the keys must not change.
+// If the keys change, formatVersion has to change too.
 func TestStore_Keys(t *testing.T) {
 	s := openEmpty(t, nil)
 	if _, err := s.CreateSchema(context.Background(), storetest.CreateRequest()); err != nil {
@@ -139,6 +139,7 @@ func TestStore_Keys(t *testing.T) {
 		nodes + "ietf-ext",
 		nodes + "ietf-ext:::/system",
 		nodes + "ietf-ext:::/system/contact",
+		"\x03",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("keys = %q\nwant %q", got, want)

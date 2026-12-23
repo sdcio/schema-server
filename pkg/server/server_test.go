@@ -17,6 +17,7 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	badger "github.com/dgraph-io/badger/v4"
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -94,6 +96,23 @@ func TestNewServer_LimitsLoads(t *testing.T) {
 			t.Errorf("%d schemas are loaded, want %d", got, schemas)
 		}
 	})
+}
+
+func TestNewServer_RefusesOldStore(t *testing.T) {
+	c := testConfig(t)
+	c.SchemaStore.Type = config.StoreTypePersistent
+	c.SchemaStore.Path = t.TempDir()
+	db, err := badger.Open(badger.DefaultOptions(c.SchemaStore.Path).WithLoggingLevel(badger.WARNING))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(txn *badger.Txn) error { return txn.Set([]byte("\x01srl@Nokia@23.10.1"), []byte("{}")) })
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewServer(context.Background(), c); err == nil || !strings.Contains(err.Error(), "another release") {
+		t.Errorf("NewServer() error = %v, want that another release wrote the store", err)
+	}
 }
 
 func TestServer_RequestsWhileLoading(t *testing.T) {

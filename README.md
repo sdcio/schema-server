@@ -12,6 +12,17 @@ make build
 ./bin/schema-server
 ```
 
+## upgrade to a release with yang-go
+
+This release compiles the models with yang-go and does not use a persistent schema store of an earlier one. The server then does not start, and the error names the directory of the store.
+
+1. Stop the server.
+2. Delete the content of the directory that `path` of the `schema-store` names.
+3. Start the new release. It loads the schemas in the configuration.
+4. Create and upload all other schemas again.
+
+Do the same before you go back to an earlier release. It does not check who wrote the store and would use the schemas of this one.
+
 ## choose the models of a schema
 
 A schema in the configuration, and in a request to create one, has three lists of paths. [schema-server.yaml](schema-server.yaml) has examples.

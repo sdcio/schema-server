@@ -44,6 +44,7 @@ import (
 const (
 	schemasPrefix       uint8 = 1
 	schemaObjectsPrefix uint8 = 2
+	versionPrefix       uint8 = 3
 	//
 	schemaNameSep = "@"
 )
@@ -87,6 +88,10 @@ func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfi
 	s.db, err = s.openDB(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.checkVersion(); err != nil {
+		s.cfn()
+		return nil, errors.Join(err, s.db.Close())
 	}
 	if !readOnly {
 		if err := s.removeStrayNodes(ctx); err != nil {
