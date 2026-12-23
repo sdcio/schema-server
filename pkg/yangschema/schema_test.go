@@ -19,39 +19,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
-
-	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
 	"github.com/sdcio/schema-server/pkg/config"
 )
-
-// Whatever a later ticket adds must fail until then, and name the ticket.
-// Each ticket removes its lines.
-func TestNotImplemented(t *testing.T) {
-	for name, tt := range map[string]struct{ body, ticket string }{
-		"no target":     {`leaf a { type leafref { path "/b"; } }`, "07"},
-		"not supported": {`leaf a { type string; }`, "07"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			write(t, dir, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m; `+tt.body+` }`)
-			if name == "not supported" {
-				write(t, dir, "d.yang", `module d { yang-version 1.1; namespace "urn:d"; prefix d;
-					import m { prefix m; } deviation "/m:a" { deviate not-supported; } }`)
-			}
-			sc, err := Compile(context.Background(), &config.SchemaConfig{Files: []string{dir}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = sc.Walk(func([]string, *sdcpb.SchemaElem) error { return nil })
-			if err == nil || !strings.Contains(err.Error(), "ticket "+tt.ticket) {
-				t.Errorf("Walk() error = %v, want one that names ticket %s", err, tt.ticket)
-			}
-		})
-	}
-}
 
 func TestCompile_Config(t *testing.T) {
 	dir := t.TempDir()

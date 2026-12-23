@@ -55,6 +55,9 @@ func RunYangGo(t *testing.T, newStore NewStore) {
 	t.Run("value rules", func(t *testing.T) { testValueRules(t, newStore) })
 	t.Run("leaf-lists", func(t *testing.T) { testLeafLists(t, newStore) })
 	t.Run("tree", func(t *testing.T) { testTree(t, newStore) })
+	t.Run("unsupported nodes", func(t *testing.T) { testUnsupported(t, newStore) })
+	t.Run("unsupported nodes of a replaced schema", func(t *testing.T) { testUnsupportedChanges(t, newStore) })
+	t.Run("leafrefs without a target", func(t *testing.T) { testMissingTargets(t, newStore) })
 }
 
 const smallModule = `module small {

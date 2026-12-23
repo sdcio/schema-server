@@ -30,18 +30,18 @@ import (
 	"github.com/sdcio/schema-server/pkg/config"
 )
 
-// compileWithLog returns the messages about equal names, also those that are
-// logged after Compile.
-func compileWithLog(t *testing.T, modules map[string]string) (*Schema, *[]string) {
+// compileWithLog returns the messages with this text, also those that are logged
+// after Compile.
+func compileWithLog(t *testing.T, text string, modules map[string]string) (*Schema, *[]string) {
 	t.Helper()
 	dir := t.TempDir()
-	for name, text := range modules {
+	for name, body := range modules {
 		write(t, dir, name+".yang", fmt.Sprintf(`module %s { yang-version 1.1; namespace "urn:%s"; prefix %s; %s }`,
-			name, name, name, text))
+			name, name, name, body))
 	}
 	var messages []string
 	log := funcr.New(func(_, args string) {
-		if strings.Contains(args, "several modules") {
+		if strings.Contains(args, text) {
 			messages = append(messages, args)
 		}
 	}, funcr.Options{})
@@ -53,7 +53,7 @@ func compileWithLog(t *testing.T, modules map[string]string) (*Schema, *[]string
 }
 
 func TestEqualNames_Warning(t *testing.T) {
-	sc, messages := compileWithLog(t, map[string]string{
+	sc, messages := compileWithLog(t, "several modules", map[string]string{
 		"m": `container c { leaf x { type string; } } container top { }`,
 		"n": `import m { prefix m; } augment "/m:c" { leaf x { type string; } } container top { }`,
 		"o": `import m { prefix m; } augment "/m:c" { leaf x { type string; } }`,
@@ -72,7 +72,7 @@ func TestEqualNames_Warning(t *testing.T) {
 		}
 	}
 
-	_, messages = compileWithLog(t, map[string]string{
+	_, messages = compileWithLog(t, "several modules", map[string]string{
 		"m": `container c { leaf x { type string; } }`,
 		"n": `import m { prefix m; } augment "/m:c" { leaf y { type string; } }`,
 	})
@@ -84,7 +84,7 @@ func TestEqualNames_Warning(t *testing.T) {
 // The persistent store has one key for each path, and clients follow the lists of
 // the parents. So all ways to a node must lead to the same one.
 func TestEqualNames_WalkAgrees(t *testing.T) {
-	sc, _ := compileWithLog(t, map[string]string{
+	sc, _ := compileWithLog(t, "several modules", map[string]string{
 		"m": `container c {
 				leaf x { type string; }
 				choice k { case one { container y { leaf in-m { type string; } } } }

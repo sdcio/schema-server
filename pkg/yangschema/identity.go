@@ -15,11 +15,6 @@
 package yangschema
 
 import (
-	"runtime"
-	"slices"
-	"sync"
-	"weak"
-
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/sdcio/yang-go/yang"
 
@@ -27,80 +22,33 @@ import (
 	"github.com/sdcio/schema-server/pkg/utils"
 )
 
-// identity is what clients see of an identity.
-type identity struct{ name, module, prefix string }
-
-// derivedIdentities has a []identity for each base, as yang-go can only tell
-// whether one identity is derived from another. It is global because a type does
-// not lead to its schema. An entry holds no part of the schema and goes with it.
-var derivedIdentities sync.Map // by weak.Pointer[yang.Identity]
-
-// indexIdentities must run before the types of s are read.
-func indexIdentities(s *yang.Schema) {
-	modules := slices.SortedStableFunc(s.Modules(), func(a, b *yang.Module) int {
-		switch {
-		case a.Name() == b.Name():
-			return 0
-		case utils.SortModulesAB(a.Name(), b.Name(), config.DeprioritizedModules):
-			return -1
-		}
-		return 1
-	})
-	derived := map[*yang.Identity][]identity{}
-	for _, m := range modules {
-		for id := range m.Identities() {
-			// Module is the main module, also for an identity of a submodule
-			entry := identity{id.Name(), id.Module().Name(), id.Module().Prefix()}
-			for base := range basesOf(id) {
-				derived[base] = append(derived[base], entry)
-			}
-		}
-	}
-	for base, ids := range derived {
-		key := weak.Make(base)
-		derivedIdentities.Store(key, ids)
-		runtime.AddCleanup(base, func(key weak.Pointer[yang.Identity]) { derivedIdentities.Delete(key) }, key)
-	}
-}
-
-// basesOf returns all identities that id is derived from.
-func basesOf(id *yang.Identity) map[*yang.Identity]bool {
-	bases := map[*yang.Identity]bool{}
-	pending := slices.Collect(id.Bases())
-	for len(pending) > 0 {
-		base := pending[len(pending)-1]
-		pending = pending[:len(pending)-1]
-		if !bases[base] {
-			bases[base] = true
-			pending = slices.AppendSeq(pending, base.Bases())
-		}
-	}
-	return bases
-}
-
-// setIdentities adds the values of the identityref type t of n: the identities
-// that are derived from every base (RFC 7950 section 9.10.2). Clients look them up
-// without their module. Of several with the same name, they get the one that needs
-// no module in JSON, which is that of the module of n, or else the first by module.
+// setIdentities adds the values of the identityref type t of n. Clients look them
+// up without their module. Of several with the same name, they get the one that
+// needs no module in JSON, which is that of the module of n, or else the first by
+// module.
 func setIdentities(slt *sdcpb.SchemaLeafType, n yang.Node, t *yang.Type) {
-	var valid []identity
-	first := true
-	for base := range t.Effective().IdentityBases() {
-		ids, _ := derivedIdentities.Load(weak.Make(base))
-		derived, _ := ids.([]identity)
-		if first {
-			valid, first = slices.Clone(derived), false
+	slt.IdentityPrefixesMap = map[string]string{}
+	slt.ModulePrefixMap = map[string]string{}
+	for id := range t.Identities() {
+		// Module is the main module, also for an identity of a submodule
+		module := id.Module().Name()
+		if other, taken := slt.ModulePrefixMap[id.Name()]; taken && !replaces(module, other, n.Module().Name()) {
 			continue
 		}
-		valid = slices.DeleteFunc(valid, func(id identity) bool { return !slices.Contains(derived, id) })
+		slt.IdentityPrefixesMap[id.Name()] = id.Module().Prefix()
+		slt.ModulePrefixMap[id.Name()] = module
 	}
-	slt.IdentityPrefixesMap = make(map[string]string, len(valid))
-	slt.ModulePrefixMap = make(map[string]string, len(valid))
-	for _, id := range valid {
-		if _, taken := slt.ModulePrefixMap[id.name]; taken && id.module != n.Module().Name() {
-			continue
-		}
-		slt.IdentityPrefixesMap[id.name] = id.prefix
-		slt.ModulePrefixMap[id.name] = id.module
+}
+
+// replaces reports whether the identity of module is used in place of an earlier
+// one of the module other, for a leaf of the module own.
+func replaces(module, other, own string) bool {
+	switch {
+	case module == other:
+		// the newer revisions come later
+		return true
+	case module == own || other == own:
+		return module == own
 	}
+	return utils.SortModulesAB(module, other, config.DeprioritizedModules)
 }

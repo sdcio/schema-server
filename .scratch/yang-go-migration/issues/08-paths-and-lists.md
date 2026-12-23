@@ -6,9 +6,9 @@
 
 **Blocked by:** 04, 07
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The existing path test passes with the new compiler; the other three functions have no tests today and get them
-- [ ] Keys, choices and nodes of several modules are covered
-- [ ] Unsupported nodes are not in expanded paths
-- [ ] Expanded paths are the same on every run
+- [x] The existing path test passes with the new compiler; the other three functions have no tests today and get them
+- [x] Keys, choices and nodes of several modules are covered
+- [x] Unsupported nodes are not in expanded paths
+- [x] Expanded paths are the same on every run

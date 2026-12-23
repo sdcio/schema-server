@@ -59,6 +59,9 @@ func withCache() *config.SchemaPersistStoreCacheConfig {
 func TestStore(t *testing.T) {
 	t.Run("with cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, withCache())) })
 	t.Run("without cache", func(t *testing.T) { storetest.Run(t, openEmpty(t, nil)) })
+	t.Run("yang-go", func(t *testing.T) {
+		storetest.Run(t, openEmpty(t, withCache(), store.WithCompiler(storetest.CompileYangGo)))
+	})
 }
 
 func TestStore_Reopen(t *testing.T) {
@@ -73,6 +76,23 @@ func TestStore_Reopen(t *testing.T) {
 	s = open(t, path, nil, true)
 	defer s.Close()
 	storetest.RunQueries(t, s)
+}
+
+func TestStore_ReopenUnsupported(t *testing.T) {
+	path := t.TempDir()
+	s := open(t, path, nil, false, store.WithCompiler(storetest.CompileYangGo))
+	storetest.CreateUnsupported(t, s)
+	want := dbKeys(t, s)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, path, withCache(), false)
+	defer s.Close()
+	storetest.RunUnsupported(t, s)
+	// opening a store removes what does not belong to a schema
+	if got := dbKeys(t, s); !slices.Equal(got, want) {
+		t.Errorf("keys = %q\nwant %q", got, want)
+	}
 }
 
 // Stores of earlier releases must stay readable, so the keys must not change.
@@ -147,6 +167,11 @@ func TestStore_SmallModule(t *testing.T) {
 
 func TestStore_Types(t *testing.T) {
 	storetest.RunTypes(t, newStore(store.Compile))
+}
+
+func TestStore_Paths(t *testing.T) {
+	t.Run("goyang", func(t *testing.T) { storetest.RunPaths(t, newStore(store.Compile), true) })
+	t.Run("yang-go", func(t *testing.T) { storetest.RunYangGoPaths(t, newStore(storetest.CompileYangGo), true) })
 }
 
 func TestStore_YangGo(t *testing.T) {

@@ -39,6 +39,7 @@ import (
 	"github.com/sdcio/schema-server/pkg/schema"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/utils"
+	"github.com/sdcio/schema-server/pkg/yangschema"
 )
 
 const (
@@ -47,6 +48,11 @@ const (
 	//
 	schemaNameSep = "@"
 )
+
+// unsupportedValue is what the db has for an unsupported node in place of its
+// SchemaElem. It is no valid protobuf, so a release that does not know it returns
+// an error and not an empty node.
+var unsupportedValue = []byte{0}
 
 var (
 	schemaNameSepByte = []byte(schemaNameSep)
@@ -438,6 +444,11 @@ func (s *persistStore) writeSchema(sc store.CompiledSchema) error {
 	})
 	if err != nil {
 		return err
+	}
+	for path := range sc.Unsupported() {
+		if err := wb.Set(buildEntryKey(sck, path), unsupportedValue); err != nil {
+			return err
+		}
 	}
 	if err := wb.Flush(); err != nil {
 		return err
@@ -892,11 +903,18 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 			if err != nil {
 				return err
 			}
+			// another module can have a supported node with this path
+			if bytes.Equal(v, unsupportedValue) {
+				continue
+			}
 			err = proto.Unmarshal(v, sce)
 			if err != nil {
 				return err
 			}
 			return nil
+		}
+		if isUnsupported(txn, sck, modules, pes) {
+			return yangschema.UnsupportedError(strings.Join(pes, "/"))
 		}
 		return fmt.Errorf("%s: %w", req.GetPath(), ErrKeyNotFound)
 	})
@@ -908,6 +926,34 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 		s.cache.Set(cKey, rsp, ttlcache.DefaultTTL)
 	}
 	return &sdcpb.GetSchemaResponse{Schema: sce}, nil
+}
+
+// isUnsupported reports whether the node at path, or one around it, is an
+// unsupported node of one of the modules. For most modules it reads only one key,
+// because they do not have the first node.
+func isUnsupported(txn *badger.Txn, sck store.SchemaKey, modules, path []string) bool {
+	for _, module := range modules {
+		// as in getSchema, the name of the module can also be in the path
+		names := path
+		if path[0] != module {
+			names = append([]string{module}, path...)
+		}
+		for i := 2; i <= len(names); i++ {
+			item, err := txn.Get(buildEntryKey(sck, names[:i]))
+			if err != nil {
+				break
+			}
+			unsupported := false
+			err = item.Value(func(v []byte) error {
+				unsupported = bytes.Equal(v, unsupportedValue)
+				return nil
+			})
+			if err == nil && unsupported {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func removeDescription(rsp *sdcpb.GetSchemaResponse) *sdcpb.GetSchemaResponse {

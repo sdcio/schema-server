@@ -66,7 +66,7 @@ func signedRange(limit uint64) yang.Range {
 }
 
 // leafType returns the type t of the leaf or leaf-list n, or a member of it.
-func leafType(n yang.Node, t *yang.Type) (*sdcpb.SchemaLeafType, error) {
+func leafType(n yang.Node, t *yang.Type) *sdcpb.SchemaLeafType {
 	slt := &sdcpb.SchemaLeafType{Type: builtinNames[t.BuiltinKind()]}
 	slt.TypeName = slt.Type
 	if td := t.Typedef(); td != nil {
@@ -77,11 +77,13 @@ func leafType(n yang.Node, t *yang.Type) (*sdcpb.SchemaLeafType, error) {
 	switch t.BuiltinKind() {
 	case yang.BuiltinLeafRef:
 		// not the Effective Type, which is that of the target
-		return slt, setLeafref(slt, n, t)
+		setLeafref(slt, t)
+		return slt
 	case yang.BuiltinInstanceIdentifier:
 		slt.OptionalInstance = !t.RequireInstance()
 	case yang.BuiltinUnion:
-		return slt, setUnion(slt, n, t)
+		setUnion(slt, n, t)
+		return slt
 	case yang.BuiltinIdentityRef:
 		setIdentities(slt, n, t)
 	}
@@ -108,40 +110,32 @@ func leafType(n yang.Node, t *yang.Type) (*sdcpb.SchemaLeafType, error) {
 	}
 	// clients check the order of the bits in a value with it
 	slices.SortFunc(slt.Bits, func(a, b *sdcpb.Bit) int { return cmp.Compare(a.Position, b.Position) })
-	return slt, nil
+	return slt
 }
 
 // setLeafref adds the path as written, because clients resolve it themselves,
-// and the type of the target, which can be a leafref again.
-func setLeafref(slt *sdcpb.SchemaLeafType, n yang.Node, t *yang.Type) error {
+// and the type of the target, which can be a leafref again and be hidden. Clients
+// need a type, so it is string if there is no target.
+func setLeafref(slt *sdcpb.SchemaLeafType, t *yang.Type) {
 	path := t.LeafrefPath()
 	slt.Leafref = path.Raw
 	slt.OptionalInstance = !t.RequireInstance()
-	// TODO(ticket 07)
 	if path.Target == nil {
-		return notImplemented(n, "a leafref without a target", "07")
+		slt.LeafrefTargetType = &sdcpb.SchemaLeafType{Type: "string", TypeName: "string"}
+		return
 	}
-	if path.Target.DeviatedNotSupported() {
-		return notImplemented(n, "a leafref to a node that is not supported", "07")
-	}
-	var err error
-	slt.LeafrefTargetType, err = leafType(path.Target, leafTypeOf(path.Target))
-	return err
+	slt.LeafrefTargetType = leafType(path.Target, leafTypeOf(path.Target))
 }
 
 // setUnion adds the members in their order, without those that only repeat an
 // earlier one, perhaps by another name.
-func setUnion(slt *sdcpb.SchemaLeafType, n yang.Node, t *yang.Type) error {
+func setUnion(slt *sdcpb.SchemaLeafType, n yang.Node, t *yang.Type) {
 	for member := range t.Effective().UnionMembers() {
-		m, err := leafType(n, member)
-		if err != nil {
-			return err
-		}
+		m := leafType(n, member)
 		if !slices.ContainsFunc(slt.UnionTypes, func(other *sdcpb.SchemaLeafType) bool { return sameValues(m, other) }) {
 			slt.UnionTypes = append(slt.UnionTypes, m)
 		}
 	}
-	return nil
 }
 
 // sameValues compares everything but the names of two types.

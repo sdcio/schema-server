@@ -22,19 +22,7 @@ import (
 	"github.com/sdcio/yang-go/yang"
 )
 
-func leafSchema(n *yang.Leaf, withDesc bool) (*sdcpb.LeafSchema, error) {
-	t, err := leafType(n, n.Type())
-	if err != nil {
-		return nil, err
-	}
-	must, err := mustStatements(n)
-	if err != nil {
-		return nil, err
-	}
-	features, err := ifFeatures(n)
-	if err != nil {
-		return nil, err
-	}
+func (sc *Schema) leafSchema(n *yang.Leaf, withDesc bool) *sdcpb.LeafSchema {
 	def, _ := n.Default()
 	return &sdcpb.LeafSchema{
 		Name:           n.Name(),
@@ -42,54 +30,43 @@ func leafSchema(n *yang.Leaf, withDesc bool) (*sdcpb.LeafSchema, error) {
 		Namespace:      n.Namespace(),
 		Prefix:         n.Module().Prefix(),
 		ModuleName:     n.Module().Name(),
-		Type:           t,
+		Type:           leafType(n, n.Type()),
 		IsMandatory:    n.Mandatory(),
 		Units:          n.Units(),
 		Default:        def,
-		MustStatements: must,
-		IfFeature:      features,
+		MustStatements: mustStatements(n),
+		IfFeature:      ifFeatures(n),
 		IsState:        !n.Config(),
-		Reference:      references(n),
-	}, nil
+		Reference:      sc.references(n),
+	}
 }
 
-func leafListSchema(n *yang.LeafList, withDesc bool) (*sdcpb.LeafListSchema, error) {
-	t, err := leafType(n, n.Type())
-	if err != nil {
-		return nil, err
-	}
-	must, err := mustStatements(n)
-	if err != nil {
-		return nil, err
-	}
-	features, err := ifFeatures(n)
-	if err != nil {
-		return nil, err
-	}
+func leafListSchema(n *yang.LeafList, withDesc bool) *sdcpb.LeafListSchema {
 	return &sdcpb.LeafListSchema{
 		Name:           n.Name(),
 		Description:    description(n, withDesc),
 		Namespace:      n.Namespace(),
 		Prefix:         n.Module().Prefix(),
 		ModuleName:     n.Module().Name(),
-		Type:           t,
+		Type:           leafType(n, n.Type()),
 		Units:          n.Units(),
 		Defaults:       slices.Collect(n.Defaults()),
 		MinElements:    n.MinElements(),
 		MaxElements:    maxElements(n.MaxElements()),
 		IsUserOrdered:  n.OrderedByUser(),
-		MustStatements: must,
-		IfFeature:      features,
+		MustStatements: mustStatements(n),
+		IfFeature:      ifFeatures(n),
 		IsState:        !n.Config(),
-	}, nil
+	}
 }
 
 // references returns the paths of the leaves and leaf-lists that have n as the
 // target of their leafref. They begin with the module of the top-level node, which
 // need not be that of the leaf. Clients have never got leafrefs that are members of
-// a union.
-func references(n *yang.Leaf) []string {
+// a union, and do not see hidden nodes.
+func (sc *Schema) references(n *yang.Leaf) []string {
 	var paths []string
+references:
 	for from := range n.ReferencedBy() {
 		if leafTypeOf(from).BuiltinKind() != yang.BuiltinLeafRef {
 			continue
@@ -101,6 +78,9 @@ func references(n *yang.Leaf) []string {
 		var names []string
 		module := from.Module()
 		for n := from; n != nil; n = n.DataParent() {
+			if !sc.visible(n) {
+				continue references
+			}
 			names = append(names, n.Name())
 			module = n.Module()
 		}

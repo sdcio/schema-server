@@ -6,10 +6,10 @@
 
 **Blocked by:** 05, 06; yang-go 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] An unsupported node is missing from children, keys, choices and mandatory lists
-- [ ] A lookup of exactly such a node fails with an error that says that the device does not support it, different from the error for an unknown path; this also works in the persistent store and after a restart
-- [ ] A leafref to an unsupported node has the type of that node
-- [ ] A leafref without a target, including one into an excluded module, has the target type `string`, never an empty one, and a warning is logged
-- [ ] The reference list of a leaf may also have state leaves
+- [x] An unsupported node is missing from children, keys, choices and mandatory lists
+- [x] A lookup of exactly such a node fails with an error that says that the device does not support it, different from the error for an unknown path; this also works in the persistent store and after a restart
+- [x] A leafref to an unsupported node has the type of that node
+- [x] A leafref without a target, including one into an excluded module, has the target type `string`, never an empty one, and a warning is logged
+- [x] The reference list of a leaf may also have state leaves
