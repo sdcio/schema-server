@@ -17,9 +17,26 @@ package memstore
 import (
 	"testing"
 
+	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/store/internal/storetest"
 )
 
 func TestStore(t *testing.T) {
 	storetest.Run(t, New())
+}
+
+func newStore(compile store.CompileFunc) storetest.NewStore {
+	return func(*testing.T) store.Store {
+		s := New().(*memStore)
+		s.compile = compile
+		return s
+	}
+}
+
+func TestStore_SmallModule(t *testing.T) {
+	storetest.RunSmallModule(t, newStore(store.Compile))
+}
+
+func TestStore_YangGo(t *testing.T) {
+	storetest.RunYangGo(t, newStore(storetest.CompileYangGo))
 }

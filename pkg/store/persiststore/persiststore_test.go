@@ -107,3 +107,20 @@ func TestStore_Keys(t *testing.T) {
 		t.Errorf("keys = %q\nwant %q", got, want)
 	}
 }
+
+func newStore(compile store.CompileFunc) storetest.NewStore {
+	return func(t *testing.T) store.Store {
+		s := open(t, t.TempDir(), false).(*persistStore)
+		s.compile = compile
+		t.Cleanup(func() { _ = s.Close() })
+		return s
+	}
+}
+
+func TestStore_SmallModule(t *testing.T) {
+	storetest.RunSmallModule(t, newStore(store.Compile))
+}
+
+func TestStore_YangGo(t *testing.T) {
+	storetest.RunYangGo(t, newStore(storetest.CompileYangGo))
+}
