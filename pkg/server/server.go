@@ -55,6 +55,11 @@ type Server struct {
 }
 
 func NewServer(ctx context.Context, c *config.Config) (*Server, error) {
+	return newServer(ctx, c)
+}
+
+// newServer has options so that tests can choose another compiler.
+func newServer(ctx context.Context, c *config.Config, storeOpts ...store.Option) (*Server, error) {
 	log := logger.FromContext(ctx)
 	ctx, cancel := context.WithCancel(ctx)
 	var s = &Server{
@@ -64,15 +69,16 @@ func NewServer(ctx context.Context, c *config.Config) (*Server, error) {
 		reg:    prometheus.NewRegistry(),
 	}
 
+	storeOpts = append(storeOpts, store.WithMaxParallelLoads(c.SchemaStore.MaxParallelLoads))
 	switch c.SchemaStore.Type {
 	case config.StoreTypePersistent:
 		var err error
-		s.schemaStore, err = persiststore.New(ctx, c.SchemaStore.Path, c.SchemaStore.Cache, c.SchemaStore.ReadOnly)
+		s.schemaStore, err = persiststore.New(ctx, c.SchemaStore.Path, c.SchemaStore.Cache, c.SchemaStore.ReadOnly, storeOpts...)
 		if err != nil {
 			return nil, err
 		}
 	case config.StoreTypeMemory:
-		s.schemaStore = memstore.New()
+		s.schemaStore = memstore.New(storeOpts...)
 	default:
 		return nil, fmt.Errorf("unknown schema store type %q", c.SchemaStore.Type)
 	}
@@ -143,18 +149,9 @@ func NewServer(ctx context.Context, c *config.Config) (*Server, error) {
 				schemaLog.Info("schema already exists in the store, not reloading")
 				return
 			}
-			sc, err := store.Compile(loadCtx, sCfg)
-			if err != nil {
-				schemaLog.Error(err, "schema parsing failed")
-				return
+			if err := s.schemaStore.LoadSchema(loadCtx, sCfg); err != nil {
+				schemaLog.Error(err, "failed to load schema")
 			}
-			now := time.Now()
-			err = s.schemaStore.AddSchema(sc)
-			if err != nil {
-				schemaLog.Error(err, "failed to add schema to store")
-				return
-			}
-			schemaLog.Info("schema saved", "duration", time.Since(now).String())
 		}(sCfg)
 	}
 	wg.Wait()

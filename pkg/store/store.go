@@ -18,6 +18,8 @@ import (
 	"context"
 
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
+
+	"github.com/sdcio/schema-server/pkg/config"
 )
 
 type SchemaKey struct {
@@ -46,6 +48,9 @@ type Store interface {
 	CreateSchema(ctx context.Context, req *sdcpb.CreateSchemaRequest) (*sdcpb.CreateSchemaResponse, error)
 	ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchemaRequest) (*sdcpb.ReloadSchemaResponse, error)
 	DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchemaRequest) (*sdcpb.DeleteSchemaResponse, error)
+	// LoadSchema compiles a schema and adds it. Like CreateSchema and
+	// ReloadSchema, it waits while too many other schemas are loading.
+	LoadSchema(ctx context.Context, cfg *config.SchemaConfig) error
 	AddSchema(sc CompiledSchema) error
 	Close() error
 

@@ -31,9 +31,9 @@ import (
 	"github.com/sdcio/schema-server/pkg/store/internal/storetest"
 )
 
-func open(t *testing.T, path string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) *persistStore {
+func open(t *testing.T, path string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool, opts ...store.Option) *persistStore {
 	t.Helper()
-	s, err := New(context.Background(), path, cfg, readOnly)
+	s, err := New(context.Background(), path, cfg, readOnly, opts...)
 	if err != nil {
 		t.Fatalf("New() returned unexpected error: %v", err)
 	}
@@ -41,9 +41,9 @@ func open(t *testing.T, path string, cfg *config.SchemaPersistStoreCacheConfig, 
 }
 
 // openEmpty returns an empty store that is closed when the test ends.
-func openEmpty(t *testing.T, cfg *config.SchemaPersistStoreCacheConfig) *persistStore {
+func openEmpty(t *testing.T, cfg *config.SchemaPersistStoreCacheConfig, opts ...store.Option) *persistStore {
 	t.Helper()
-	s := open(t, t.TempDir(), cfg, false)
+	s := open(t, t.TempDir(), cfg, false, opts...)
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {
 			t.Errorf("Close() returned unexpected error: %v", err)
@@ -126,9 +126,18 @@ func TestStore_Keys(t *testing.T) {
 
 func newStore(compile store.CompileFunc) storetest.NewStore {
 	return func(t *testing.T) store.Store {
-		s := openEmpty(t, withCache())
-		s.compile = compile
-		return s
+		return openEmpty(t, withCache(), store.WithCompiler(compile))
+	}
+}
+
+func TestStore_WhileLoading(t *testing.T) {
+	for name, whileSaving := range map[string]bool{"compile": false, "save": true} {
+		t.Run(name, func(t *testing.T) {
+			gate := storetest.NewGate(whileSaving)
+			// no cache, so that the queries read the db
+			s := openEmpty(t, nil, store.WithCompiler(gate.Compile), store.WithMaxParallelLoads(1))
+			storetest.RunWhileLoading(t, s, gate)
+		})
 	}
 }
 

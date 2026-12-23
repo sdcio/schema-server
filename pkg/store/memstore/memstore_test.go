@@ -32,10 +32,13 @@ func TestStore(t *testing.T) {
 
 func newStore(compile store.CompileFunc) storetest.NewStore {
 	return func(*testing.T) store.Store {
-		s := New().(*memStore)
-		s.compile = compile
-		return s
+		return New(store.WithCompiler(compile))
 	}
+}
+
+func TestStore_WhileLoading(t *testing.T) {
+	gate := storetest.NewGate(false)
+	storetest.RunWhileLoading(t, New(store.WithCompiler(gate.Compile), store.WithMaxParallelLoads(1)), gate)
 }
 
 func TestStore_SmallModule(t *testing.T) {

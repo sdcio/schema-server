@@ -39,6 +39,12 @@ schema-store:
   # path: # db path in case of persistent store
   path: ./schema-store
 
+  # how many schemas are loaded (compiled and saved) at the same time, both at the
+  # start and by requests. More need more memory. A request that has to wait still
+  # ends after the rpc-timeout of the grpc-server (1m by default).
+  # If this is not set or 0, it defaults to 2
+  max-parallel-loads: 2
+
   schemas:
     - name: sros
       vendor: Nokia

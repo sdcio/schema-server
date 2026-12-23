@@ -64,15 +64,14 @@ type persistStore struct {
 	cfn                  context.CancelFunc
 	db                   *badger.DB
 	cache                *ttlcache.Cache[cacheKey, *sdcpb.GetSchemaResponse]
-	// compile is a field so that tests can choose another compiler
-	compile store.CompileFunc
+	loader               *store.Loader
 	// cacheFill is read locked from reading the db until the answer is cached,
 	// so that no lookup can put an old answer back after its schema was dropped.
 	cacheFill sync.RWMutex
 }
 
-func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) (store.Store, error) {
-	s := &persistStore{path: p, compile: store.Compile}
+func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool, opts ...store.Option) (store.Store, error) {
+	s := &persistStore{path: p, loader: store.NewLoader(opts...)}
 	var err error
 	s.readOnly = readOnly
 
@@ -224,7 +223,7 @@ func (s *persistStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchema
 	case req.GetSchema().GetVersion() == "":
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
-	sc, err := s.compile(ctx,
+	err := s.LoadSchema(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -237,12 +236,6 @@ func (s *persistStore) CreateSchema(ctx context.Context, req *sdcpb.CreateSchema
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
-	err = s.AddSchema(sc)
-	if err != nil {
-		return nil, err
-	}
-	logger.FromContext(ctx).Info("schema saved", "schema", store.Key(sc).String(), "duration", time.Since(now).String())
 	return &sdcpb.CreateSchemaResponse{
 		Schema: reqSchema,
 	}, nil
@@ -255,8 +248,7 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 	if err != nil {
 		return nil, err
 	}
-	// parse
-	sc, err := s.compile(ctx,
+	err = s.loader.Load(ctx,
 		&config.SchemaConfig{
 			Name:        req.GetSchema().GetName(),
 			Vendor:      req.GetSchema().GetVendor(),
@@ -265,22 +257,19 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 			Directories: details.GetDirectory(),
 			Excludes:    details.GetExclude(),
 		},
+		func(sc store.CompiledSchema) error {
+			_, err := s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{
+				Schema: req.GetSchema(),
+			})
+			if err != nil {
+				return err
+			}
+			return s.AddSchema(sc)
+		},
 	)
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{
-		Schema: req.GetSchema(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	err = s.AddSchema(sc)
-	if err != nil {
-		return nil, err
-	}
-	logger.FromContext(ctx).Info("schema saved", "schema", store.Key(sc).String(), "duration", time.Since(now).String())
 	return &sdcpb.ReloadSchemaResponse{}, nil
 }
 
@@ -333,6 +322,10 @@ func (s *persistStore) dropCached(sck store.SchemaKey) {
 			s.cache.Delete(k)
 		}
 	}
+}
+
+func (s *persistStore) LoadSchema(ctx context.Context, cfg *config.SchemaConfig) error {
+	return s.loader.Load(ctx, cfg, s.AddSchema)
 }
 
 func (s *persistStore) AddSchema(sc store.CompiledSchema) error {

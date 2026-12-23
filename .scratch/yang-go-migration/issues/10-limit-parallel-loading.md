@@ -6,9 +6,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The limit applies to the start of the server, and to creating, reloading and uploading a schema
-- [ ] The default is two, and the option is documented and checked
-- [ ] After the start, lookups in loaded schemas work while others load. The server still answers only when all configured schemas are loaded, as today
-- [ ] A request that waits ends when its context is cancelled or the time limit for calls (one minute by default) is reached, and the error says that it was waiting
+- [x] The limit applies to the start of the server, and to creating, reloading and uploading a schema
+- [x] The default is two, and the option is documented and checked
+- [x] After the start, lookups in loaded schemas work while others load. The server still answers only when all configured schemas are loaded, as today
+- [x] A request that waits ends when its context is cancelled or the time limit for calls (one minute by default) is reached, and the error says that it was waiting
