@@ -14,5 +14,6 @@
 - [ ] A store that is opened read-only is not rebuilt, and a warning is logged
 - [ ] The rebuild respects the limit of ticket 10
 - [ ] If the rebuild fails, for example because the files are gone, the old schema stays and an error is logged
+- [ ] Replacing or deleting one schema does not make the load of another one fail. Badger blocks all writes while it drops a prefix ("Writes are blocked"), so two loads at once can fail today
 - [ ] A stop during the rebuild leaves the old or the new schema, never a mix. Reload deletes the old schema before it adds the new one today, so it cannot be used as it is
 - [ ] A schema with the current version is not compiled again at the start
