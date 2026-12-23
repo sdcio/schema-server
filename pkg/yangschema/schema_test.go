@@ -37,10 +37,6 @@ func TestNotImplemented(t *testing.T) {
 		"other type":    {`leaf a { type uint8; }`, "05"},
 		"leaf-list":     {`leaf-list a { type string; }`, "05"},
 		"leafref":       {`leaf a { type string; } leaf b { type leafref { path "/a"; } }`, "05"},
-		"choice":        {`choice c { leaf a { type string; } }`, "06"},
-		"must":          {`leaf a { type string; must "true()"; }`, "06"},
-		"if-feature":    {`feature f; leaf a { type string; if-feature f; }`, "06"},
-		"anydata":       {`anydata a;`, "06"},
 		"not supported": {`leaf a { type string; }`, "07"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -59,21 +55,6 @@ func TestNotImplemented(t *testing.T) {
 				t.Errorf("Walk() error = %v, want one that names ticket %s", err, tt.ticket)
 			}
 		})
-	}
-}
-
-func TestCompile_SameNameTwice(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m; container c { leaf a { type string; } } }`)
-	write(t, dir, "n.yang", `module n { yang-version 1.1; namespace "urn:n"; prefix n;
-		import m { prefix m; } augment "/m:c" { leaf a { type string; } } }`)
-	sc, err := Compile(context.Background(), &config.SchemaConfig{Files: []string{dir}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = sc.Elem(&sdcpb.Path{Elem: []*sdcpb.PathElem{{Name: "c"}, {Name: "a"}}}, false)
-	if err == nil || !strings.Contains(err.Error(), "ticket 06") {
-		t.Errorf("Elem() error = %v, want one that names ticket 06", err)
 	}
 }
 

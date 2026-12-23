@@ -50,6 +50,7 @@ func RunYangGo(t *testing.T, newStore NewStore) {
 	t.Run("small module", func(t *testing.T) { RunSmallModule(t, newStore) })
 	t.Run("prefix", func(t *testing.T) { testPrefix(t, newStore) })
 	t.Run("configured files", func(t *testing.T) { testConfiguredFiles(t, newStore) })
+	t.Run("tree", func(t *testing.T) { testTree(t, newStore) })
 }
 
 const smallModule = `module small {
