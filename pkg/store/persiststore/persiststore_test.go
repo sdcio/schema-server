@@ -75,6 +75,23 @@ func TestStore_Reopen(t *testing.T) {
 	storetest.RunQueries(t, s)
 }
 
+func TestStore_ReopenUnsupported(t *testing.T) {
+	path := t.TempDir()
+	s := open(t, path, nil, false, store.WithCompiler(storetest.CompileYangGo))
+	storetest.CreateUnsupported(t, s)
+	want := dbKeys(t, s)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, path, withCache(), false)
+	defer s.Close()
+	storetest.RunUnsupported(t, s)
+	// opening a store removes what does not belong to a schema
+	if got := dbKeys(t, s); !slices.Equal(got, want) {
+		t.Errorf("keys = %q\nwant %q", got, want)
+	}
+}
+
 // Stores of earlier releases must stay readable, so the keys must not change.
 func TestStore_Keys(t *testing.T) {
 	s := openEmpty(t, nil)

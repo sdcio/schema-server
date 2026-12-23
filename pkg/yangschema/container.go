@@ -33,7 +33,7 @@ func (sc *Schema) rootSchema() *sdcpb.ContainerSchema {
 }
 
 // moduleSchema returns a module as the container of its top-level nodes.
-func (sc *Schema) moduleSchema(m *yang.Module, withDesc bool) (*sdcpb.ContainerSchema, error) {
+func (sc *Schema) moduleSchema(m *yang.Module, withDesc bool) *sdcpb.ContainerSchema {
 	c := &sdcpb.ContainerSchema{
 		Name:       m.Name(),
 		Namespace:  m.Namespace(),
@@ -43,37 +43,27 @@ func (sc *Schema) moduleSchema(m *yang.Module, withDesc bool) (*sdcpb.ContainerS
 	if withDesc {
 		c.Description = m.Description()
 	}
-	if err := sc.addChildren(c, m, withDesc); err != nil {
-		return nil, err
-	}
-	return c, nil
+	sc.addChildren(c, m, withDesc)
+	return c
 }
 
-func (sc *Schema) containerSchema(n *yang.Container, withDesc bool) (*sdcpb.ContainerSchema, error) {
-	c, err := sc.branchSchema(n, withDesc)
-	if err != nil {
-		return nil, err
-	}
+func (sc *Schema) containerSchema(n *yang.Container, withDesc bool) *sdcpb.ContainerSchema {
+	c := sc.branchSchema(n, withDesc)
 	_, c.IsPresence = n.Presence()
-	return c, nil
+	return c
 }
 
-func (sc *Schema) listSchema(n *yang.List, withDesc bool) (*sdcpb.ContainerSchema, error) {
-	c, err := sc.branchSchema(n, withDesc)
-	if err != nil {
-		return nil, err
-	}
+func (sc *Schema) listSchema(n *yang.List, withDesc bool) *sdcpb.ContainerSchema {
+	c := sc.branchSchema(n, withDesc)
 	for key := range n.Keys() {
-		l, err := leafSchema(key, withDesc)
-		if err != nil {
-			return nil, err
+		if sc.visible(key) {
+			c.Keys = append(c.Keys, sc.leafSchema(key, withDesc))
 		}
-		c.Keys = append(c.Keys, l)
 	}
 	c.MinElements = n.MinElements()
 	c.MaxElements = maxElements(n.MaxElements())
 	c.IsUserOrdered = n.OrderedByUser()
-	return c, nil
+	return c
 }
 
 // maxElements returns the largest number if there is no limit, as clients expect.
@@ -85,68 +75,45 @@ func maxElements(n uint64, bounded bool) uint64 {
 }
 
 // branchSchema returns what containers and lists have in common.
-func (sc *Schema) branchSchema(n yang.BranchNode, withDesc bool) (*sdcpb.ContainerSchema, error) {
-	c, err := commonSchema(n, withDesc)
-	if err != nil {
-		return nil, err
-	}
-	if err := sc.addChildren(c, n, withDesc); err != nil {
-		return nil, err
-	}
-	return c, nil
+func (sc *Schema) branchSchema(n yang.BranchNode, withDesc bool) *sdcpb.ContainerSchema {
+	c := commonSchema(n, withDesc)
+	sc.addChildren(c, n, withDesc)
+	return c
 }
 
 // commonSchema returns what does not depend on the children. This is all there
 // is for anydata and anyxml, which the protobuf can only show as containers.
-func commonSchema(n yang.Node, withDesc bool) (*sdcpb.ContainerSchema, error) {
-	must, err := mustStatements(n)
-	if err != nil {
-		return nil, err
-	}
-	features, err := ifFeatures(n)
-	if err != nil {
-		return nil, err
-	}
+func commonSchema(n yang.Node, withDesc bool) *sdcpb.ContainerSchema {
 	return &sdcpb.ContainerSchema{
 		Name:           n.Name(),
 		Description:    description(n, withDesc),
 		Namespace:      n.Namespace(),
 		Prefix:         n.Module().Prefix(),
 		ModuleName:     n.Module().Name(),
-		MustStatements: must,
-		IfFeature:      features,
+		MustStatements: mustStatements(n),
+		IfFeature:      ifFeatures(n),
 		IsState:        !n.Config(),
-	}, nil
+	}
 }
 
 // addChildren sets everything in c that comes from the nodes below p, except the
 // keys, whose order only the list knows.
-func (sc *Schema) addChildren(c *sdcpb.ContainerSchema, p parent, withDesc bool) error {
-	nodes, err := sc.children(p)
-	if err != nil {
-		return err
-	}
+func (sc *Schema) addChildren(c *sdcpb.ContainerSchema, p parent, withDesc bool) {
 	c.ChoiceInfo = sc.choiceInfo(p)
 	c.MandatoryChildren = sc.mandatoryChildren(p)
-	for _, n := range nodes {
+	for n := range sc.children(p) {
 		switch n := n.(type) {
 		case *yang.Leaf:
 			if n.IsKey() {
 				continue
 			}
-			l, err := leafSchema(n, withDesc)
-			if err != nil {
-				return err
-			}
+			l := sc.leafSchema(n, withDesc)
 			c.Fields = append(c.Fields, l)
 			if l.Default != "" {
 				c.ChildsWithDefaults = append(c.ChildsWithDefaults, l.Name)
 			}
 		case *yang.LeafList:
-			l, err := leafListSchema(n, withDesc)
-			if err != nil {
-				return err
-			}
+			l := leafListSchema(n, withDesc)
 			c.Leaflists = append(c.Leaflists, l)
 			if len(l.Defaults) > 0 {
 				c.ChildsWithDefaults = append(c.ChildsWithDefaults, l.Name)
@@ -156,7 +123,6 @@ func (sc *Schema) addChildren(c *sdcpb.ContainerSchema, p parent, withDesc bool)
 		}
 	}
 	slices.Sort(c.Children)
-	return nil
 }
 
 // mandatoryChildren returns the mandatory leaves, choices, anydata and anyxml
@@ -167,7 +133,7 @@ func (sc *Schema) mandatoryChildren(p parent) []*sdcpb.MandatoryChild {
 	var mandatory []*sdcpb.MandatoryChild
 	for n := range p.SchemaChildren() {
 		m, ok := n.(interface{ Mandatory() bool })
-		if !ok || !m.Mandatory() || sc.hidden[n] {
+		if !ok || !m.Mandatory() || !sc.visible(n) {
 			continue
 		}
 		if choice, ok := n.(*yang.Choice); !ok || sc.hasVisibleNode(choice) {
@@ -179,7 +145,7 @@ func (sc *Schema) mandatoryChildren(p parent) []*sdcpb.MandatoryChild {
 
 func (sc *Schema) hasVisibleNode(choice *yang.Choice) bool {
 	for n := range choice.DataChildren() {
-		if !sc.hidden[n] {
+		if sc.visible(n) {
 			return true
 		}
 	}

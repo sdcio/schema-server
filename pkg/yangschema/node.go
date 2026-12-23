@@ -15,7 +15,6 @@
 package yangschema
 
 import (
-	"fmt"
 	"iter"
 	"strings"
 
@@ -29,69 +28,18 @@ type parent interface {
 	SchemaChildren() iter.Seq[yang.Node]
 }
 
-// children returns the data nodes below p that clients see. Everything that
-// lists nodes uses it, and child to look up one of them.
-//
-// TODO(ticket 07): leave out unsupported nodes.
-func (sc *Schema) children(p parent) ([]yang.Node, error) {
-	var nodes []yang.Node
-	for n := range p.DataChildren() {
-		if n.DeviatedNotSupported() {
-			return nil, notImplemented(n, "a node that is not supported", "07")
-		}
-		if !sc.hidden[n] {
-			nodes = append(nodes, n)
-		}
-	}
-	return nodes, nil
-}
-
-// child returns the one of children with this name, or nil.
-func (sc *Schema) child(p parent, name string) (yang.Node, error) {
-	for n := range p.DataChildren() {
-		if n.Name() != name || sc.hidden[n] {
-			continue
-		}
-		if n.DeviatedNotSupported() {
-			return nil, notImplemented(n, "a node that is not supported", "07")
-		}
-		return n, nil
-	}
-	return nil, nil
-}
-
-func (sc *Schema) nodeElem(n yang.Node, withDesc bool) (*sdcpb.SchemaElem, error) {
+func (sc *Schema) nodeElem(n yang.Node, withDesc bool) *sdcpb.SchemaElem {
 	switch n := n.(type) {
 	case *yang.Container:
-		c, err := sc.containerSchema(n, withDesc)
-		if err != nil {
-			return nil, err
-		}
-		return containerElem(c), nil
+		return containerElem(sc.containerSchema(n, withDesc))
 	case *yang.List:
-		c, err := sc.listSchema(n, withDesc)
-		if err != nil {
-			return nil, err
-		}
-		return containerElem(c), nil
+		return containerElem(sc.listSchema(n, withDesc))
 	case *yang.Leaf:
-		l, err := leafSchema(n, withDesc)
-		if err != nil {
-			return nil, err
-		}
-		return &sdcpb.SchemaElem{Schema: &sdcpb.SchemaElem_Field{Field: l}}, nil
+		return &sdcpb.SchemaElem{Schema: &sdcpb.SchemaElem_Field{Field: sc.leafSchema(n, withDesc)}}
 	case *yang.LeafList:
-		l, err := leafListSchema(n, withDesc)
-		if err != nil {
-			return nil, err
-		}
-		return &sdcpb.SchemaElem{Schema: &sdcpb.SchemaElem_Leaflist{Leaflist: l}}, nil
+		return &sdcpb.SchemaElem{Schema: &sdcpb.SchemaElem_Leaflist{Leaflist: leafListSchema(n, withDesc)}}
 	default:
-		c, err := commonSchema(n, withDesc)
-		if err != nil {
-			return nil, err
-		}
-		return containerElem(c), nil
+		return containerElem(commonSchema(n, withDesc))
 	}
 }
 
@@ -107,8 +55,7 @@ func description(n yang.Node, withDesc bool) string {
 }
 
 // mustStatements leaves out the error-app-tag, which the protobuf does not have.
-// The error is always nil.
-func mustStatements(n yang.Node) ([]*sdcpb.MustStatement, error) {
+func mustStatements(n yang.Node) []*sdcpb.MustStatement {
 	var must []*sdcpb.MustStatement
 	for m := range n.Must() {
 		must = append(must, &sdcpb.MustStatement{
@@ -117,17 +64,16 @@ func mustStatements(n yang.Node) ([]*sdcpb.MustStatement, error) {
 			Error:     m.ErrorMessage,
 		})
 	}
-	return must, nil
+	return must
 }
 
-// ifFeatures returns the conditions of n, which do not hide it. The error is
-// always nil.
-func ifFeatures(n yang.Node) ([]string, error) {
+// ifFeatures returns the conditions of n, which do not hide it.
+func ifFeatures(n yang.Node) []string {
 	var features []string
 	for f := range n.IfFeatures() {
 		features = append(features, f.Raw)
 	}
-	return features, nil
+	return features
 }
 
 // choiceInfo returns the choices directly below p. An inner choice is not listed,
@@ -136,7 +82,7 @@ func (sc *Schema) choiceInfo(p parent) *sdcpb.ChoiceInfo {
 	var info *sdcpb.ChoiceInfo
 	for n := range p.SchemaChildren() {
 		choice, ok := n.(*yang.Choice)
-		if !ok || sc.hidden[n] {
+		if !ok || !sc.visible(n) {
 			continue
 		}
 		if info == nil {
@@ -144,12 +90,12 @@ func (sc *Schema) choiceInfo(p parent) *sdcpb.ChoiceInfo {
 		}
 		cases := map[string]*sdcpb.ChoiceCase{}
 		for c := range choice.Cases() {
-			if sc.hidden[c] {
+			if !sc.visible(c) {
 				continue
 			}
 			elements := &sdcpb.ChoiceCase{}
 			for e := range c.DataChildren() {
-				if !sc.hidden[e] {
+				if sc.visible(e) {
 					elements.Elements = append(elements.Elements, e.Name())
 				}
 			}
@@ -158,10 +104,4 @@ func (sc *Schema) choiceInfo(p parent) *sdcpb.ChoiceInfo {
 		info.Choice[choice.Name()] = &sdcpb.ChoiceInfoChoice{Case: cases}
 	}
 	return info
-}
-
-// notImplemented is the error for what a later ticket adds, so that nothing
-// wrong is returned until then.
-func notImplemented(n yang.Node, what, ticket string) error {
-	return fmt.Errorf("%s: %s is not implemented yet (ticket %s)", n.SchemaPath(), what, ticket)
 }

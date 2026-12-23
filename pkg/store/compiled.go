@@ -16,6 +16,7 @@ package store
 
 import (
 	"context"
+	"iter"
 
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
@@ -34,6 +35,7 @@ type CompiledSchema interface {
 	Config() *config.SchemaConfig
 
 	// Elem returns the node at path. The first path element can have a prefix.
+	// The error for an unsupported node says so.
 	Elem(path *sdcpb.Path, withDesc bool) (*sdcpb.SchemaElem, error)
 	// ElemsOnPath returns the nodes from the top level down to path. If there
 	// is an error, it still returns the nodes that it found, with nil for a
@@ -43,6 +45,11 @@ type CompiledSchema interface {
 	// first error. The path is the name of the module followed by those of the
 	// node and its ancestors. The nodes have their descriptions.
 	Walk(fn func(path []string, e *sdcpb.SchemaElem) error) error
+
+	// Unsupported returns the paths of the nodes that the device does not
+	// support, in the form that Walk has. Neither Walk nor lists of nodes have
+	// them. Those below another one are left out.
+	Unsupported() iter.Seq[[]string]
 
 	// ToPath converts a list of node names and key values to a path.
 	ToPath(elems []string) (*sdcpb.Path, error)

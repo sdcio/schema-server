@@ -17,7 +17,6 @@ package yangschema
 import (
 	"fmt"
 	"iter"
-	"slices"
 
 	"github.com/go-logr/logr"
 	"github.com/sdcio/logger"
@@ -27,32 +26,27 @@ import (
 	"github.com/sdcio/schema-server/pkg/utils"
 )
 
-// maxExamples limits the length of the warning about equal names.
+// maxExamples limits the length of a warning about nodes.
 const maxExamples = 10
 
 // equalNames finds nodes that have the same name and different modules. Clients
 // use plain names, so they can reach only one of them.
 type equalNames struct {
 	log    logr.Logger
-	hidden map[yang.Node]bool
+	hidden map[yang.Node]hiddenBy
 
 	count    int
 	examples []string
 }
 
-// hideEqualNames chooses one of the nodes with the same name in each parent and
-// logs one warning. It runs once for the whole schema, so that lookups are fast
-// and everything agrees on the choice.
-//
-// Nodes at the top level are not hidden, because the name of the module can be in
-// front of theirs. Without it, the first module that has the whole path is used.
-func (sc *Schema) hideEqualNames(log logr.Logger) {
-	e := &equalNames{log: log, hidden: map[yang.Node]bool{}}
+// reportTopLevel hides nothing, because the name of the module can be in front of
+// that of a node at the top level. Without it, the first module that has the whole
+// path is used.
+func (e *equalNames) reportTopLevel(modules []*yang.Module) {
 	top := map[string]yang.Node{}
-	for _, m := range sc.modules {
-		e.below(m, m)
+	for _, m := range modules {
 		for n := range m.DataChildren() {
-			if e.hidden[n] {
+			if e.hidden[n] != 0 {
 				continue
 			}
 			if first, ok := top[n.Name()]; ok {
@@ -62,42 +56,17 @@ func (sc *Schema) hideEqualNames(log logr.Logger) {
 			top[n.Name()] = n
 		}
 	}
-	sc.hidden = e.hidden
+}
+
+func (e *equalNames) warn() {
 	if e.count > 0 {
-		log.Info("several modules use the same names, plain names refer to the first node",
+		e.log.Info("several modules use the same names, plain names refer to the first node",
 			"count", e.count, "examples", e.examples)
 	}
 }
 
-// below handles the nodes below p, which belongs to module. Those below a hidden
-// node cannot be reached, so they do not matter.
-func (e *equalNames) below(p parent, module *yang.Module) {
-	e.choose(p.DataChildren(), module)
-
-	var choices []yang.Node
-	for n := range p.SchemaChildren() {
-		if n.Kind() == yang.KindChoice {
-			choices = append(choices, n)
-		}
-	}
-	e.choose(slices.Values(choices), module)
-	for _, n := range choices {
-		if choice := n.(*yang.Choice); !e.hidden[n] {
-			e.choose(choice.SchemaChildren(), choice.Module())
-		}
-	}
-
-	for n := range p.DataChildren() {
-		if branch, ok := n.(yang.BranchNode); ok && !e.hidden[n] {
-			e.below(branch, branch.Module())
-		}
-	}
-}
-
-// choose hides all but one of the nodes with the same name. The one of module
-// wins, then the first in the order of the modules.
-//
-// TODO(ticket 07): an unsupported node must not hide a supported one.
+// choose hides all but one of the visible nodes with the same name. The one of
+// module wins, then the first in the order of the modules.
 func (e *equalNames) choose(nodes iter.Seq[yang.Node], module *yang.Module) {
 	// the names within one module are unique
 	if !hasOtherModule(nodes, module) {
@@ -106,6 +75,9 @@ func (e *equalNames) choose(nodes iter.Seq[yang.Node], module *yang.Module) {
 	winners := map[string]yang.Node{}
 	var losers []yang.Node
 	for n := range nodes {
+		if e.hidden[n] != 0 {
+			continue
+		}
 		winner, ok := winners[n.Name()]
 		switch {
 		case !ok:
@@ -118,7 +90,7 @@ func (e *equalNames) choose(nodes iter.Seq[yang.Node], module *yang.Module) {
 		}
 	}
 	for _, n := range losers {
-		e.hidden[n] = true
+		e.hidden[n] = byEqualName
 		e.report(winners[n.Name()], n)
 	}
 }

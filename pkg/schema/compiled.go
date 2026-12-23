@@ -16,6 +16,7 @@ package schema
 
 import (
 	"errors"
+	"iter"
 	"slices"
 
 	"github.com/openconfig/goyang/pkg/yang"
@@ -80,6 +81,11 @@ func (sc *Schema) walk(e *yang.Entry, fn func(path []string, e *sdcpb.SchemaElem
 		}
 	}
 	return nil
+}
+
+// Unsupported returns nothing, because goyang deletes these nodes.
+func (sc *Schema) Unsupported() iter.Seq[[]string] {
+	return func(func([]string) bool) {}
 }
 
 func (sc *Schema) ToPath(elems []string) (*sdcpb.Path, error) {

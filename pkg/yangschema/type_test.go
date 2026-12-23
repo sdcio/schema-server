@@ -17,7 +17,6 @@ package yangschema
 import (
 	"context"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -25,23 +24,6 @@ import (
 
 	"github.com/sdcio/schema-server/pkg/config"
 )
-
-// The leaf itself is supported, so this is not found by children.
-func TestLeafref_NotSupported(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m;
-		container c { leaf a { type string; } } leaf b { type leafref { path "/c/a"; } } }`)
-	write(t, dir, "d.yang", `module d { yang-version 1.1; namespace "urn:d"; prefix d;
-		import m { prefix m; } deviation "/m:c/m:a" { deviate not-supported; } }`)
-	sc, err := Compile(context.Background(), &config.SchemaConfig{Files: []string{dir}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = sc.Elem(&sdcpb.Path{Elem: []*sdcpb.PathElem{{Name: "b"}}}, false)
-	if err == nil || !strings.Contains(err.Error(), "ticket 07") {
-		t.Errorf("Elem() error = %v, want one that names ticket 07", err)
-	}
-}
 
 // The index of identities is global, so it must not grow with every reload.
 func TestIndexIdentities_Released(t *testing.T) {
