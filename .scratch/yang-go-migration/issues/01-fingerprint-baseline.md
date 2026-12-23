@@ -19,7 +19,7 @@
 
 ## Result
 
-The program is in [tests/fingerprint](../../../tests/fingerprint/README.md). The baselines come from commit 35fb5b8 and are kept outside of the repository.
+The program is in [tests/fingerprint](../../../tests/fingerprint/README.md). The baselines come from commit d757618 and are kept outside of the repository.
 
 - **Random:** only Arista differs between runs. Two modules add the same container, and `goyang` keeps one of them. There is a baseline for each result.
 - **anydata and anyxml:** the criterion was based on a wrong assumption. The store does list these nodes, as children of the kind container. The text names them, and a node that no parent lists would be marked. No baseline has one.

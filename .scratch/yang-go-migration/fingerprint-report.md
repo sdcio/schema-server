@@ -1,6 +1,6 @@
 # Fingerprint report
 
-This report compares the `goyang` build (commit `35fb5b8`) with the `yang-go` build (commit `8de1b08`, `yang-go` commit `9829829`). The points that it found are closed, and the sets were loaded again with `yang-go` commit `7aa7ac7`: only the default of the key leaf has changed. The models are those of [tests/fingerprint](../../tests/fingerprint/README.md).
+This report compares the `goyang` build (commit `d757618`) with the `yang-go` build (commit `bf59148`, `yang-go` commit `9829829`). The points that it found are closed, and the sets were loaded again with `yang-go` commit `7aa7ac7`: only the default of the key leaf has changed. The models are those of [tests/fingerprint](../../tests/fingerprint/README.md).
 
 ## Result
 

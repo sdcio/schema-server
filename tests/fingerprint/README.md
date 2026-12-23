@@ -40,7 +40,7 @@ fetch sros https://github.com/nokia/7x50_YangModels f4daa08b619a98afcf05a4f76dd8
 
 ## Write the files
 
-schema-server compiles with `yang-go` now. The baselines of `goyang` come from a build of commit `35fb5b83a1ff4d46ea840c392c3b1b55418c1d47`, which added this program.
+schema-server compiles with `yang-go` now. The baselines of `goyang` come from a build of commit `d75761833129d0b2264ef25ef850b9d59ea2c7fa`, which added this program.
 
 [sets.yaml](sets.yaml) has the files, directories and excludes of each set. Another file can be given with `--sets`.
 
