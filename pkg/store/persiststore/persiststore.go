@@ -155,7 +155,9 @@ func (s *persistStore) ListSchema(ctx context.Context, req *sdcpb.ListSchemaRequ
 }
 
 func (s *persistStore) Close() error {
-	s.cache.Stop()
+	if s.cache != nil {
+		s.cache.Stop()
+	}
 	return s.db.Close()
 }
 

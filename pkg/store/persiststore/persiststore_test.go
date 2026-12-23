@@ -34,6 +34,11 @@ func newStore(t *testing.T, cfg *config.SchemaPersistStoreCacheConfig) store.Sto
 	if err != nil {
 		t.Fatalf("New() returned unexpected error: %v", err)
 	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Errorf("Close() returned unexpected error: %v", err)
+		}
+	})
 	return s
 }
 
@@ -114,5 +119,15 @@ func TestDropKeepsSchemaWithLongerVersion(t *testing.T) {
 				t.Errorf("leaf type in 24.10.10 = %q, want %q", got, "string")
 			}
 		})
+	}
+}
+
+func TestCloseWithoutCache(t *testing.T) {
+	s, err := persiststore.New(context.Background(), t.TempDir(), nil, false)
+	if err != nil {
+		t.Fatalf("New() returned unexpected error: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Errorf("Close() returned unexpected error: %v", err)
 	}
 }
