@@ -45,6 +45,10 @@ func TestStore_SmallModule(t *testing.T) {
 	storetest.RunSmallModule(t, newStore(store.Compile))
 }
 
+func TestStore_Types(t *testing.T) {
+	storetest.RunTypes(t, newStore(store.Compile))
+}
+
 func TestStore_YangGo(t *testing.T) {
 	storetest.RunYangGo(t, newStore(storetest.CompileYangGo))
 }
