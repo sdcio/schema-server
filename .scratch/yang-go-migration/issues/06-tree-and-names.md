@@ -14,4 +14,5 @@
 - [ ] If several modules add the same name, the node of the parent's module wins, then the first by module name, with `ietf` and `iana` last, and a warning is logged
 - [ ] What is returned for anydata and anyxml nodes is the same as today, or the difference is noted for ticket 13
 - [ ] RPCs and notifications are not returned, and `if-feature` does not hide nodes
+- [ ] The description of a module comes from `Module.Description()`, and `RetainAST` is no longer set
 - [ ] Each rule has a test that loads modules and reads the nodes from a store
