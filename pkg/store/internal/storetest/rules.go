@@ -18,7 +18,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -26,32 +25,19 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/sdcio/schema-server/pkg/config"
 	"github.com/sdcio/schema-server/pkg/store"
-	"github.com/sdcio/schema-server/pkg/yangschema"
 )
-
-// CompileYangGo is the CompileFunc of the new compiler, which only tests use
-// until ticket 11.
-func CompileYangGo(ctx context.Context, cfg *config.SchemaConfig) (store.CompiledSchema, error) {
-	sc, err := yangschema.Compile(ctx, cfg)
-	if err != nil {
-		// not sc, a nil *Schema would be a non-nil interface
-		return nil, err
-	}
-	return sc, nil
-}
 
 // NewStore returns an empty store that is closed when the test ends.
 type NewStore func(t *testing.T) store.Store
 
-// RunYangGo has the tests that only stores with the new compiler pass.
-func RunYangGo(t *testing.T, newStore NewStore) {
-	t.Run("small module", func(t *testing.T) { RunSmallModule(t, newStore) })
+// RunRules tests the rules for modules and values through a store.
+func RunRules(t *testing.T, newStore NewStore) {
+	t.Run("small module", func(t *testing.T) { testSmallModule(t, newStore) })
 	t.Run("prefix", func(t *testing.T) { testPrefix(t, newStore) })
 	t.Run("configured files", func(t *testing.T) { testConfiguredFiles(t, newStore) })
 	t.Run("modules", func(t *testing.T) { testModules(t, newStore) })
-	t.Run("types", func(t *testing.T) { RunTypes(t, newStore) })
+	t.Run("types", func(t *testing.T) { testTypes(t, newStore) })
 	t.Run("value rules", func(t *testing.T) { testValueRules(t, newStore) })
 	t.Run("leaf-lists", func(t *testing.T) { testLeafLists(t, newStore) })
 	t.Run("tree", func(t *testing.T) { testTree(t, newStore) })
@@ -93,9 +79,9 @@ const smallModule = `module small {
     }
 }`
 
-// RunSmallModule compares every node of a small module with the whole message
-// that is expected. Both compilers pass it, so these are the messages of today.
-func RunSmallModule(t *testing.T, newStore NewStore) {
+// testSmallModule compares every node of a small module with the whole message
+// that is expected.
+func testSmallModule(t *testing.T, newStore NewStore) {
 	s := newStore(t)
 	dir := WriteModules(t, map[string]string{"small.yang": smallModule})
 	if err := Create(s, dir); err != nil {
@@ -143,10 +129,6 @@ func RunSmallModule(t *testing.T, newStore NewStore) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// goyang returns the fields in a random order
-			slices.SortFunc(got.GetContainer().GetFields(), func(a, b *sdcpb.LeafSchema) int {
-				return strings.Compare(a.GetName(), b.GetName())
-			})
 			if !proto.Equal(got, wantElem) {
 				t.Errorf("got  %v\nwant %v", got, wantElem)
 			}
@@ -159,8 +141,7 @@ func RunSmallModule(t *testing.T, newStore NewStore) {
 	}
 }
 
-// testPrefix has only the new compiler because goyang wants the YANG prefix in
-// the memory store and the persistent store wants the name of the module.
+// Clients put the name of the module in front of the first node.
 func testPrefix(t *testing.T, newStore NewStore) {
 	s := newStore(t)
 	if err := Create(s, WriteModules(t, map[string]string{"small.yang": smallModule})); err != nil {

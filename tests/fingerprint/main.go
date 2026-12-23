@@ -16,7 +16,7 @@
 // models as text, and compares two such texts. See README.md.
 //
 // It uses only the interface of the store and the protobuf, so that the same
-// source also builds with another YANG compiler.
+// source also builds in older versions of schema-server.
 package main
 
 import (

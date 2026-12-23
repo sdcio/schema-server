@@ -26,10 +26,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-
-	"github.com/sdcio/schema-server/pkg/config"
-	"github.com/sdcio/schema-server/pkg/store"
-	"github.com/sdcio/schema-server/pkg/yangschema"
 )
 
 // Some clients accept only 8 KB of headers, and gRPC sends the error in one.
@@ -45,14 +41,7 @@ func TestServer_ErrorFitsIntoHeaders(t *testing.T) {
 	if err := os.WriteFile(file, []byte(module.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := newServer(context.Background(), testConfig(t), store.WithCompiler(
-		func(ctx context.Context, cfg *config.SchemaConfig) (store.CompiledSchema, error) {
-			sc, err := yangschema.Compile(ctx, cfg)
-			if err != nil {
-				return nil, err
-			}
-			return sc, nil
-		}))
+	s, err := newServer(context.Background(), testConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}

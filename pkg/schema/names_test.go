@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package yangschema
+package schema
 
 import (
 	"context"
@@ -31,7 +31,7 @@ import (
 )
 
 // compileWithLog returns the messages with this text, also those that are logged
-// after Compile.
+// after NewSchema.
 func compileWithLog(t *testing.T, text string, modules map[string]string) (*Schema, *[]string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -45,7 +45,7 @@ func compileWithLog(t *testing.T, text string, modules map[string]string) (*Sche
 			messages = append(messages, args)
 		}
 	}, funcr.Options{})
-	sc, err := Compile(logger.IntoContext(context.Background(), log), &config.SchemaConfig{Files: []string{dir}})
+	sc, err := NewSchema(logger.IntoContext(context.Background(), log), &config.SchemaConfig{Files: []string{dir}})
 	if err != nil {
 		t.Fatal(err)
 	}

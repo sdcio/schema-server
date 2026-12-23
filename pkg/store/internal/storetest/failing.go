@@ -130,8 +130,7 @@ func testNoSchema(t *testing.T, s store.Store) {
 	}
 }
 
-// RunModelErrors checks what clients get for models with errors. The stores
-// must compile with yang-go.
+// RunModelErrors checks what clients get for models with errors.
 func RunModelErrors(t *testing.T, newStore NewStore) {
 	s := newStore(t)
 	dir := WriteModules(t, map[string]string{

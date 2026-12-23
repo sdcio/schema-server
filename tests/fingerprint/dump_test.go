@@ -164,7 +164,7 @@ func TestDump(t *testing.T) {
 		"/small:box/side", "/small:box/tag", "/small:box/temperature",
 		"/small:small", "/small:small/inner",
 		"/small:top",
-		"/small-types",
+		// not small-types, the root only has Implemented Modules
 	}
 	if !slices.Equal(paths, want) {
 		t.Errorf("paths:\ngot  %v\nwant %v", paths, want)
@@ -172,7 +172,7 @@ func TestDump(t *testing.T) {
 
 	for _, s := range []string{
 		"# names of anydata and anyxml in the models: blob paint\n",
-		"# nodes: 21, not listed by the store: 0\n",
+		"# nodes: 20, not listed by the store: 0\n",
 		`  description: "First line.\nSecond line."`,
 		"/small:box/entry/blob\n  kind: \"container\"\n",
 		`  reference: ["small/box/first","small/box/second"]`,

@@ -6,9 +6,9 @@
 
 **Blocked by:** 04, 05, 06, 07, 08, 09
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `goyang` is no longer in `go.mod`, and neither is the option to choose a compiler
-- [ ] The workarounds listed under Code in the spec are deleted, with the tests that only covered them
-- [ ] The remaining tests pass with yang-go; each changed expectation names the rule in the spec, such as the test that expects a leafref without a target to fail
-- [ ] Example configurations and documentation follow the new meaning of `directories`
+- [x] `goyang` is no longer in `go.mod`, and neither is the option to choose a compiler
+- [x] The workarounds listed under Code in the spec are deleted, with the tests that only covered them
+- [x] The remaining tests pass with yang-go; each changed expectation names the rule in the spec, such as the test that expects a leafref without a target to fail
+- [x] Example configurations and documentation follow the new meaning of `directories`

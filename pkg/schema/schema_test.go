@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package yangschema
+package schema
 
 import (
 	"context"
@@ -24,14 +24,14 @@ import (
 	"github.com/sdcio/schema-server/pkg/config"
 )
 
-func TestCompile_Config(t *testing.T) {
+func TestNewSchema_Config(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m; }`)
 	write(t, dir, "README", "no YANG")
 	file := filepath.Join(dir, "m.yang")
 
 	cfg := &config.SchemaConfig{Name: "test", Files: []string{dir, file}}
-	sc, err := Compile(context.Background(), cfg)
+	sc, err := NewSchema(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,13 +39,13 @@ func TestCompile_Config(t *testing.T) {
 		t.Errorf("files = %q", got)
 	}
 	if !slices.Equal(cfg.Files, []string{dir, file}) {
-		t.Errorf("Compile() changed the configuration to %q", cfg.Files)
+		t.Errorf("NewSchema() changed the configuration to %q", cfg.Files)
 	}
 }
 
-// goyang accepts this too.
-func TestCompile_NoFiles(t *testing.T) {
-	sc, err := Compile(context.Background(), &config.SchemaConfig{Name: "test"})
+// This is an empty schema and no error.
+func TestNewSchema_NoFiles(t *testing.T) {
+	sc, err := NewSchema(context.Background(), &config.SchemaConfig{Name: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

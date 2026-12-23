@@ -12,129 +12,97 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package schema compiles YANG with yang-go and maps the result to the protobuf.
+// It is the only package that knows both.
+//
+//	modules.go      which files are part of the schema
+//	type.go         types of leaves
+//	leafref.go      leafrefs without a target
+//	identity.go     the values of an identityref
+//	leaf.go         leaves and leaf-lists
+//	container.go    containers, lists and their children
+//	node.go         what all nodes have in common, choices
+//	hidden.go       which nodes clients see, unsupported nodes
+//	names.go        equal names from several modules
+//	lookup.go       the node at a path, all nodes
+//	paths.go        lists of nodes and path functions
+//	diagnostics.go  errors and warnings of the compiler
 package schema
 
 import (
 	"context"
-	"strings"
-	"sync"
+	"slices"
 	"time"
 
-	"github.com/go-logr/logr"
-	"github.com/openconfig/goyang/pkg/yang"
 	"github.com/sdcio/logger"
+	"github.com/sdcio/yang-go/yang"
+
 	"github.com/sdcio/schema-server/pkg/config"
+	"github.com/sdcio/schema-server/pkg/utils"
 )
 
-const (
-	RootName = "__root__"
-)
+// RootName is the name of the root node, whose children are the modules.
+const RootName = "__root__"
 
+// Schema implements store.CompiledSchema. It does not change after NewSchema, so
+// it needs no lock.
 type Schema struct {
 	config *config.SchemaConfig
-	log    logr.Logger
-
-	m       *sync.RWMutex
-	root    *yang.Entry
-	modules *yang.Modules
-	status  string
+	// modules are the implemented ones, in the order in which a name is looked up
+	modules []*yang.Module
+	// hidden has the nodes that clients do not see, but not those below them
+	hidden map[yang.Node]hiddenBy
 }
 
-func NewSchema(ctx context.Context, sCfg *config.SchemaConfig) (*Schema, error) {
+// NewSchema compiles the modules of cfg, which it does not change.
+func NewSchema(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
 	log := logger.FromContext(ctx).WithValues(
-		"schema-name", sCfg.Name,
-		"schema-vendor", sCfg.Vendor,
-		"schema-version", sCfg.Version,
+		"schema-name", cfg.Name,
+		"schema-vendor", cfg.Vendor,
+		"schema-version", cfg.Version,
 	)
-	sc := &Schema{
-		config:  sCfg,
-		log:     log,
-		m:       new(sync.RWMutex),
-		root:    &yang.Entry{},
-		modules: yang.NewModules(),
-	}
 	now := time.Now()
-	files, err := findYangFiles(sCfg.Files)
-	if err != nil {
-		sc.status = "failed"
-		return sc, err
-	}
-	// Reload shares the config with the schema it replaces, keep it intact on errors
-	sCfg.Files = files
-	err = sc.readYANGFiles()
-	if err != nil {
-		sc.status = "failed"
-		return sc, err
-	}
-	sc.root = &yang.Entry{
-		Name: RootName,
-		Kind: yang.DirectoryEntry,
-		Dir:  make(map[string]*yang.Entry, len(sc.modules.Modules)),
-		Annotation: map[string]interface{}{
-			"schemapath": "/",
-			"root":       true,
-		},
-	}
 
-	for _, m := range sc.modules.Modules {
-		e := yang.ToEntry(m)
-		sc.root.Dir[e.Name] = e
-	}
-	log.Info("building references")
-	err = sc.buildReferencesAnnotation()
+	expanded := *cfg
+	var err error
+	expanded.Files, err = expandFiles(cfg.Files)
 	if err != nil {
 		return nil, err
 	}
-	sc.status = "ok"
+	fsys, err := newModelFS(expanded.Files, expanded.Directories)
+	if err != nil {
+		return nil, err
+	}
+	set, err := selectModules(&expanded, fsys)
+	if err != nil {
+		return nil, err
+	}
+	compiled, diags := yang.Compile(set, yang.CompileOptions{
+		Policy: yang.CompilePolicy{Mode: yang.PolicyTolerant},
+	})
+	if err := checkDiagnostics(log, fsys, diags); err != nil {
+		return nil, err
+	}
+
+	sc := &Schema{config: &expanded}
+	for m := range compiled.Modules() {
+		if m.Conformance() == yang.ConformanceImplemented {
+			sc.modules = append(sc.modules, m)
+		}
+	}
+	slices.SortFunc(sc.modules, func(a, b *yang.Module) int {
+		if utils.SortModulesAB(a.Name(), b.Name(), config.DeprioritizedModules) {
+			return -1
+		}
+		return 1
+	})
+	sc.hideNodes(log)
+	sc.warnMissingTargets(log)
 	log.Info("schema parsed", "duration", time.Since(now).String())
-	sc.modules = nil
 	return sc, nil
 }
 
-func (s *Schema) Reload(ctx context.Context) (*Schema, error) {
-	s.status = "reloading"
-	return NewSchema(ctx, s.config)
-}
-
-func (s *Schema) UniqueName(sep string) string {
-	if s == nil {
-		return ""
-	}
-	if sep == "" {
-		sep = "@"
-	}
-	return strings.Join([]string{s.config.Name, s.config.Vendor, s.config.Version}, sep)
-}
-
-func (s *Schema) Name() string {
-	if s == nil {
-		return ""
-	}
-	return s.config.Name
-}
-
-func (s *Schema) Vendor() string {
-	if s == nil {
-		return ""
-	}
-	return s.config.Vendor
-}
-
-func (s *Schema) Version() string {
-	if s == nil {
-		return ""
-	}
-	return s.config.Version
-}
-
-func (s *Schema) Files() []string {
-	return s.config.Files
-}
-
-func (s *Schema) Dirs() []string {
-	return s.config.Directories
-}
-
-func (s *Schema) Excludes() []string {
-	return s.config.Excludes
+// Config returns the configuration with Files expanded to single files.
+func (sc *Schema) Config() *config.SchemaConfig {
+	return sc.config
 }

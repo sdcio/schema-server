@@ -25,7 +25,7 @@ import (
 )
 
 // CompiledSchema is what a store needs from a YANG compiler. It has no types of
-// the compiler, so that the compiler can be replaced.
+// the compiler, so that the stores do not depend on it.
 //
 // Choices and cases are not nodes here. An empty path is the root, whose
 // children are the modules.
@@ -60,8 +60,8 @@ type CompiledSchema interface {
 // CompileFunc compiles the modules of a configuration.
 type CompileFunc func(ctx context.Context, cfg *config.SchemaConfig) (CompiledSchema, error)
 
-// Compile is the CompileFunc that the stores use. This is the only place that
-// chooses the compiler. It has no limit, so load schemas with a Loader.
+// Compile is the CompileFunc that the stores use. It has no limit, so load
+// schemas with a Loader.
 func Compile(ctx context.Context, cfg *config.SchemaConfig) (CompiledSchema, error) {
 	sc, err := schema.NewSchema(ctx, cfg)
 	if err != nil {

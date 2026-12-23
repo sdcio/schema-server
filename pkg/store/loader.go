@@ -46,7 +46,8 @@ func WithMaxParallelLoads(n int) Option {
 	}
 }
 
-// WithCompiler replaces Compile, for tests.
+// WithCompiler replaces Compile, so that tests can block a load or let it fail.
+// There is no second compiler to choose.
 func WithCompiler(compile CompileFunc) Option {
 	return func(l *Loader) { l.compile = compile }
 }

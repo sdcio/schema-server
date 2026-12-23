@@ -39,7 +39,6 @@ import (
 	"github.com/sdcio/schema-server/pkg/schema"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/utils"
-	"github.com/sdcio/schema-server/pkg/yangschema"
 )
 
 const (
@@ -914,7 +913,7 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 			return nil
 		}
 		if isUnsupported(txn, sck, modules, pes) {
-			return yangschema.UnsupportedError(strings.Join(pes, "/"))
+			return schema.UnsupportedError(strings.Join(pes, "/"))
 		}
 		return fmt.Errorf("%s: %w", req.GetPath(), ErrKeyNotFound)
 	})

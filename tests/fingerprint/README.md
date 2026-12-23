@@ -5,7 +5,7 @@ This program records everything that schema-server returns for a set of models. 
 - `dump` loads a set into the persistent store and writes every node with all of its fields as text.
 - `compare` reads two of these files and groups the differences by field.
 
-The program uses only the interface of the store and the protobuf. The same source therefore builds with both compilers.
+The program uses only the interface of the store and the protobuf. The same source therefore also builds in an older version of schema-server.
 
 ## Get the models
 
@@ -38,7 +38,9 @@ fetch() { # subdirectory, repository, commit, directory
 fetch sros https://github.com/nokia/7x50_YangModels f4daa08b619a98afcf05a4f76dd8596bbedb6d64 YANG
 ```
 
-## Write the baselines
+## Write the files
+
+schema-server compiles with `yang-go` now. The baselines of `goyang` come from a build of commit `35fb5b83a1ff4d46ea840c392c3b1b55418c1d47`, which added this program.
 
 [sets.yaml](sets.yaml) has the files, directories and excludes of each set. Another file can be given with `--sets`.
 
@@ -47,7 +49,7 @@ go build -o /tmp/fingerprint ./tests/fingerprint
 /tmp/fingerprint dump --models "$MODELS" --set sros-25.7.R1 -o sros-25.7.R1.txt.gz
 ```
 
-Juniper needs about 8 GB of memory and a minute with `goyang`. The other sets need less than 1 GB and 15 seconds.
+With `goyang`, Juniper needs about 8 GB of memory and a minute, and the other sets less than 1 GB and 15 seconds.
 
 Do not commit models or baselines. Write down the commit of schema-server next to the baselines.
 
@@ -73,8 +75,8 @@ A node that only one file has is counted for its module. Only the topmost of suc
 ## What is not in the text
 
 - **anydata and anyxml as a kind:** the store returns them as containers without children. The head of the text has the names of those in the models.
-- **Input and output of RPCs:** the store has an RPC as a container without children.
-- **Choices and cases as nodes:** they are only in `choice_info` of the parent. Of a nested choice, it has only the name.
+- **RPCs, actions and notifications:** the store does not have them. With `goyang` it has them as containers, those for RPCs without children.
+- **Choices and cases as nodes:** they are only in `choice_info` of the parent. The nodes of a nested choice are elements of the outer case. With `goyang`, there is only the name of the nested choice.
 
 ## What `goyang` returns at random
 
