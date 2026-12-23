@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -68,6 +69,9 @@ type persistStore struct {
 	// cacheFill is read locked from reading the db until the answer is cached,
 	// so that no lookup can put an old answer back after its schema was dropped.
 	cacheFill sync.RWMutex
+	// changes has a *sync.Mutex for each store.SchemaKey. Whoever writes or
+	// removes the nodes of a schema holds it.
+	changes sync.Map
 }
 
 func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool, opts ...store.Option) (store.Store, error) {
@@ -78,6 +82,12 @@ func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfi
 	s.db, err = s.openDB(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if !readOnly {
+		if err := s.removeStrayNodes(ctx); err != nil {
+			// only a waste of space, because AddSchema removes them too
+			logger.FromContext(ctx).Error(err, "failed to remove the nodes of incomplete schemas", "path", p)
+		}
 	}
 	// without cache
 	if cfg == nil {
@@ -258,13 +268,12 @@ func (s *persistStore) ReloadSchema(ctx context.Context, req *sdcpb.ReloadSchema
 			Excludes:    details.GetExclude(),
 		},
 		func(sc store.CompiledSchema) error {
-			_, err := s.DeleteSchema(ctx, &sdcpb.DeleteSchemaRequest{
-				Schema: req.GetSchema(),
-			})
-			if err != nil {
-				return err
+			defer s.lockSchema(store.Key(sc))()
+			// it can be deleted while it compiles
+			if !s.HasSchema(store.Key(sc)) {
+				return status.Errorf(codes.InvalidArgument, "schema %v does not exist", req.GetSchema())
 			}
-			return s.AddSchema(sc)
+			return s.replaceSchema(sc)
 		},
 	)
 	if err != nil {
@@ -287,26 +296,83 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 		return nil, status.Error(codes.InvalidArgument, "missing schema version")
 	}
 	schemaKey := store.SchemaKey{Name: reqSchema.Name, Vendor: reqSchema.Vendor, Version: reqSchema.Version}
+	defer s.lockSchema(schemaKey)()
 	if !s.HasSchema(schemaKey) {
 		return nil, status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
 	}
-	// also after an error, part of the schema may be gone by then
-	defer s.dropCached(schemaKey)
-	// schemaObjectsPrefix [1]$Name@$Vendor@$Version:::
-	schemaObjectsPrefix := buildEntryKey(schemaKey, []string{""})
-	err := s.db.DropPrefix(schemaObjectsPrefix)
-	if err != nil {
-		return nil, err
-	}
-	// The schema key has no terminator, as a prefix it would also match longer versions.
-	// It goes last, so that a delete that failed halfway can be repeated.
-	err = s.db.Update(func(txn *badger.Txn) error {
-		return txn.Delete(buildSchemaKey(schemaKey))
-	})
-	if err != nil {
+	if err := s.removeSchema(schemaKey); err != nil {
 		return nil, err
 	}
 	return &sdcpb.DeleteSchemaResponse{}, nil
+}
+
+// lockSchema waits until no one else changes the schema, and returns the function to unlock it.
+func (s *persistStore) lockSchema(sck store.SchemaKey) func() {
+	mu, _ := s.changes.LoadOrStore(sck, new(sync.Mutex))
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
+}
+
+// removeSchema removes a schema, or what is left of one that was not saved completely.
+// The schema key goes first, so that a schema in the store always has all its nodes.
+// If the removal stops after that, New or the next load of the schema completes it.
+func (s *persistStore) removeSchema(sck store.SchemaKey) error {
+	// also after an error, part of the schema may be gone by then
+	defer s.dropCached(sck)
+	err := s.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete(buildSchemaKey(sck))
+	})
+	if err != nil {
+		return err
+	}
+	return s.deleteKeys(nodesPrefix(sck), nil)
+}
+
+// removeStrayNodes removes the nodes that have no schema key. A process that is
+// killed while it saves or deletes a schema leaves them.
+func (s *persistStore) removeStrayNodes(ctx context.Context) error {
+	list, err := s.ListSchema(ctx, &sdcpb.ListSchemaRequest{})
+	if err != nil {
+		return err
+	}
+	keep := make([][]byte, 0, len(list.GetSchema()))
+	for _, sc := range list.GetSchema() {
+		keep = append(keep, nodesPrefix(store.SchemaKey{Name: sc.GetName(), Vendor: sc.GetVendor(), Version: sc.GetVersion()}))
+	}
+	return s.deleteKeys([]byte{schemaObjectsPrefix}, keep)
+}
+
+// deleteKeys deletes the keys with a prefix, except those that also have one of the prefixes in keep.
+// It does not use DropPrefix of Badger, which makes all other writes fail while it runs.
+func (s *persistStore) deleteKeys(prefix []byte, keep [][]byte) error {
+	wb := s.db.NewWriteBatch()
+	defer wb.Cancel()
+	err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.PrefetchValues = false
+		opts.Prefix = prefix
+		it := txn.NewIterator(opts)
+		defer it.Close()
+		it.Rewind()
+		for it.Valid() {
+			key := it.Item().KeyCopy(nil)
+			i := slices.IndexFunc(keep, func(p []byte) bool { return bytes.HasPrefix(key, p) })
+			if i >= 0 {
+				// no name has the byte 0xff, because it is not valid in UTF-8
+				it.Seek(append(slices.Clone(keep[i]), 0xff))
+				continue
+			}
+			if err := wb.Delete(key); err != nil {
+				return err
+			}
+			it.Next()
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return wb.Flush()
 }
 
 // dropCached removes the cached answers of a schema.
@@ -328,10 +394,42 @@ func (s *persistStore) LoadSchema(ctx context.Context, cfg *config.SchemaConfig)
 	return s.loader.Load(ctx, cfg, s.AddSchema)
 }
 
+// AddSchema saves a schema, in place of the one with the same key if there is one.
 func (s *persistStore) AddSchema(sc store.CompiledSchema) error {
-	sck := store.Key(sc)
-	// TODO: delete all
+	defer s.lockSchema(store.Key(sc))()
+	return s.replaceSchema(sc)
+}
 
+// replaceSchema needs the lock of the schema.
+func (s *persistStore) replaceSchema(sc store.CompiledSchema) error {
+	sck := store.Key(sc)
+	if s.HasSchema(sck) {
+		// a new schema with nodes that cannot be saved must not cost the old one
+		err := sc.Walk(func(_ []string, e *sdcpb.SchemaElem) error {
+			_, err := proto.Marshal(e)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	// also without a schema, there can be nodes of a load that did not finish
+	if err := s.removeSchema(sck); err != nil {
+		return err
+	}
+	if err := s.writeSchema(sc); err != nil {
+		if removeErr := s.removeSchema(sck); removeErr != nil {
+			return errors.Join(err, fmt.Errorf("removing the incomplete schema %s failed: %w", sck, removeErr))
+		}
+		return err
+	}
+	return nil
+}
+
+// writeSchema leaves nodes in the db if it fails, because a WriteBatch commits
+// whenever a transaction is full.
+func (s *persistStore) writeSchema(sc store.CompiledSchema) error {
+	sck := store.Key(sc)
 	wb := s.db.NewWriteBatch()
 	defer wb.Cancel()
 
@@ -341,18 +439,17 @@ func (s *persistStore) AddSchema(sc store.CompiledSchema) error {
 	if err != nil {
 		return err
 	}
+	if err := wb.Flush(); err != nil {
+		return err
+	}
+	// not in the batch, the key must not be there if some nodes are missing
 	cfg := sc.Config()
-	err = s.addSchema(wb, sck,
+	return s.addSchema(sck,
 		map[string][]string{
 			"files":       cfg.Files,
 			"directories": cfg.Directories,
 			"excludes":    cfg.Excludes,
 		})
-	if err != nil {
-		return err
-	}
-
-	return wb.Flush()
 }
 
 func (s *persistStore) GetSchemaElements(ctx context.Context, req *sdcpb.GetSchemaRequest) (chan *sdcpb.SchemaElem, error) {
@@ -600,13 +697,14 @@ func (s *persistStore) addSchemaElem(wb *badger.WriteBatch, sck store.SchemaKey,
 }
 
 // save schema name with prefix 1
-func (s *persistStore) addSchema(wb *badger.WriteBatch, sck store.SchemaKey, cfg map[string][]string) error {
+func (s *persistStore) addSchema(sck store.SchemaKey, cfg map[string][]string) error {
 	v, err := json.Marshal(cfg)
 	if err != nil {
 		return err
 	}
-	k := buildSchemaKey(sck)
-	return wb.Set(k, v)
+	return s.db.Update(func(txn *badger.Txn) error {
+		return txn.Set(buildSchemaKey(sck), v)
+	})
 }
 
 func buildSchemaKey(sck store.SchemaKey) []byte {
@@ -615,6 +713,11 @@ func buildSchemaKey(sck store.SchemaKey) []byte {
 	copy(k[1:], k[:len(k)-1])
 	k[0] = schemasPrefix
 	return k
+}
+
+// nodesPrefix returns what the keys of all nodes of a schema start with.
+func nodesPrefix(sck store.SchemaKey) []byte {
+	return buildEntryKey(sck, []string{""})
 }
 
 func buildEntryKey(sc store.SchemaKey, pes []string) []byte {
