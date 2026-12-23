@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	badger "github.com/dgraph-io/badger/v4"
@@ -64,6 +65,9 @@ type persistStore struct {
 	cfn                  context.CancelFunc
 	db                   *badger.DB
 	cache                *ttlcache.Cache[cacheKey, *sdcpb.GetSchemaResponse]
+	// cacheFill is read locked from reading the db until the answer is cached,
+	// so that no lookup can put an old answer back after its schema was dropped.
+	cacheFill sync.RWMutex
 }
 
 func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfig, readOnly bool) (store.Store, error) {
@@ -155,7 +159,9 @@ func (s *persistStore) ListSchema(ctx context.Context, req *sdcpb.ListSchemaRequ
 }
 
 func (s *persistStore) Close() error {
-	s.cache.Stop()
+	if s.cache != nil {
+		s.cache.Stop()
+	}
 	return s.db.Close()
 }
 
@@ -294,15 +300,38 @@ func (s *persistStore) DeleteSchema(ctx context.Context, req *sdcpb.DeleteSchema
 	if !s.HasSchema(schemaKey) {
 		return nil, status.Errorf(codes.InvalidArgument, "schema %v does not exist", reqSchema)
 	}
+	// also after an error, part of the schema may be gone by then
+	defer s.dropCached(schemaKey)
 	// schemaObjectsPrefix [1]$Name@$Vendor@$Version:::
 	schemaObjectsPrefix := buildEntryKey(schemaKey, []string{""})
-	// schemaPrefix [0]$Name@$Vendor@$Version
-	schemaPrefix := buildSchemaKey(schemaKey)
-	err := s.db.DropPrefix(schemaObjectsPrefix, schemaPrefix)
+	err := s.db.DropPrefix(schemaObjectsPrefix)
+	if err != nil {
+		return nil, err
+	}
+	// The schema key has no terminator, as a prefix it would also match longer versions.
+	// It goes last, so that a delete that failed halfway can be repeated.
+	err = s.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete(buildSchemaKey(schemaKey))
+	})
 	if err != nil {
 		return nil, err
 	}
 	return &sdcpb.DeleteSchemaResponse{}, nil
+}
+
+// dropCached removes the cached answers of a schema.
+// It must run after the schema was deleted from the db.
+func (s *persistStore) dropCached(sck store.SchemaKey) {
+	if s.cache == nil {
+		return
+	}
+	s.cacheFill.Lock()
+	defer s.cacheFill.Unlock()
+	for _, k := range s.cache.Keys() {
+		if k.SchemaKey == sck {
+			s.cache.Delete(k)
+		}
+	}
 }
 
 func (s *persistStore) AddSchema(sc *schema.Schema) error {
@@ -432,14 +461,20 @@ OUTER:
 
 			switch rsp.GetSchema().Schema.(type) {
 			case *sdcpb.SchemaElem_Container:
-				p.Elem[len(p.GetElem())-1].Key = make(map[string]string, len(rsp.GetSchema().GetContainer().GetKeys()))
+				keys := rsp.GetSchema().GetContainer().GetKeys()
+				if numValues := numPathElems - (i + 1); numValues < len(keys) {
+					missing := make([]string, 0, len(keys)-numValues)
+					for _, schemaKey := range keys[numValues:] {
+						missing = append(missing, schemaKey.GetName())
+					}
+					return nil, status.Errorf(codes.InvalidArgument, "list %q: missing value for key(s): %s",
+						req.GetPathElement()[i], strings.Join(missing, ", "))
+				}
+				p.Elem[len(p.GetElem())-1].Key = make(map[string]string, len(keys))
 				// assumes keys are sorted by name
-				for _, schemaKey := range rsp.GetSchema().GetContainer().GetKeys() {
+				for _, schemaKey := range keys {
 					p.Elem[len(p.GetElem())-1].Key[schemaKey.GetName()] = req.GetPathElement()[i+1]
 					i++
-					if i >= numPathElems {
-						break OUTER
-					}
 				}
 			case *sdcpb.SchemaElem_Field:
 			case *sdcpb.SchemaElem_Leaflist:
@@ -472,6 +507,10 @@ OUTER:
 
 func (s *persistStore) ExpandPath(ctx context.Context, req *sdcpb.ExpandPathRequest) (*sdcpb.ExpandPathResponse, error) {
 	p := req.GetPath()
+	// a request without a path asks for the root, like one with an empty path
+	if p == nil {
+		p = &sdcpb.Path{}
+	}
 	// does the path exist ?
 	rsp, err := s.GetSchema(ctx, &sdcpb.GetSchemaRequest{
 		Path:   p,
@@ -752,6 +791,8 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 			}
 			return rsp, nil
 		}
+		s.cacheFill.RLock()
+		defer s.cacheFill.RUnlock()
 	}
 	var err error
 	sce := new(sdcpb.SchemaElem)
