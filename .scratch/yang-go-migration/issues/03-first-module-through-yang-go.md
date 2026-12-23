@@ -6,9 +6,9 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The module loads and its nodes are found in both stores
-- [ ] `__root__` and one container for each module are returned as today
-- [ ] yang-go gets a file system with only the configured files and directories, never `/`
-- [ ] Only the mapping package uses both yang-go types and protobuf types
+- [x] The module loads and its nodes are found in both stores
+- [x] `__root__` and one container for each module are returned as today
+- [x] yang-go gets a file system with only the configured files and directories, never `/`
+- [x] Only the mapping package uses both yang-go types and protobuf types
