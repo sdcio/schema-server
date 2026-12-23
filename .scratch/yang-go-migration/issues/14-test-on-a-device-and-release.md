@@ -8,7 +8,7 @@
 
 **Status:** ready-for-human
 
-- [ ] `go.mod` requires the tagged version and has no local `replace`
+- [x] `go.mod` requires the tagged version and has no local `replace`
 - [ ] data-server passes its own tests with the new schema-server
 - [ ] Reading and writing work on an SR Linux with JSON_IETF, including nodes whose module name changed
 - [ ] The release notes name the changed values, the meaning of `directories`, and tell users to clear the database of the schema store and to create their schemas again

@@ -2,9 +2,6 @@ module github.com/sdcio/schema-server
 
 go 1.26.0
 
-// yang-go has no release yet. A release of schema-server needs a tagged version.
-replace github.com/sdcio/yang-go => ../../yang-go-worktrees/schema-server-needs
-
 require (
 	github.com/dgraph-io/badger/v4 v4.9.6
 	github.com/go-logr/logr v1.4.3
@@ -17,7 +14,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sdcio/logger v0.0.3
 	github.com/sdcio/sdc-protos v0.0.56
-	github.com/sdcio/yang-go v0.0.0
+	github.com/sdcio/yang-go v0.1.0
 	github.com/spf13/pflag v1.1.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
