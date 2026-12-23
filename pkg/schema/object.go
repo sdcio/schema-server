@@ -235,6 +235,10 @@ func (sc *Schema) BuildPath(pe []string, p *sdcpb.Path) error {
 			if err != nil {
 				return err
 			}
+			// buildPath adds nothing for some node kinds, such as anyxml
+			if len(p.GetElem()) == 0 {
+				return fmt.Errorf("unsupported element %q in module %q", pe[0], first)
+			}
 			// add ns/prefix to the first elem
 			p.GetElem()[0].Name = first + ":" + p.GetElem()[0].GetName()
 			return nil
