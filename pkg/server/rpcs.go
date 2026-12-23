@@ -184,6 +184,10 @@ LOOP:
 					hash = sha256.New()
 				case sdcpb.Hash_SHA512:
 					hash = sha512.New()
+				default:
+					uplFile.Close()
+					s.cleanSchemaDir(log, dirname)
+					return status.Errorf(codes.InvalidArgument, "unknown hash method %v", updloadFileReq.SchemaFile.GetHash().GetMethod())
 				}
 				rb := make([]byte, 1024*1024)
 				_, err = uplFile.Seek(0, 0)
