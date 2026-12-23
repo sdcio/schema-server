@@ -20,6 +20,7 @@
 //
 //	modules.go      which files are part of the schema (ticket 04)
 //	type.go         types of leaves (ticket 05), leafrefs without a target (07)
+//	identity.go     the values of an identityref (05)
 //	leaf.go         leaves and leaf-lists (05)
 //	container.go    containers, lists and their children (06)
 //	node.go         what all nodes have in common, choices, equal names (06),
@@ -83,6 +84,7 @@ func Compile(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
 		return nil, err
 	}
 
+	indexIdentities(compiled)
 	sc := &Schema{config: &expanded}
 	for m := range compiled.Modules() {
 		if m.Conformance() == yang.ConformanceImplemented {

@@ -15,6 +15,9 @@
 package yangschema
 
 import (
+	"slices"
+	"strings"
+
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 	"github.com/sdcio/yang-go/yang"
 )
@@ -32,10 +35,6 @@ func leafSchema(n *yang.Leaf, withDesc bool) (*sdcpb.LeafSchema, error) {
 	if err != nil {
 		return nil, err
 	}
-	// TODO(ticket 05): Reference
-	for range n.ReferencedBy() {
-		return nil, notImplemented(n, "the target of a leafref", "05")
-	}
 	def, _ := n.Default()
 	return &sdcpb.LeafSchema{
 		Name:           n.Name(),
@@ -50,10 +49,64 @@ func leafSchema(n *yang.Leaf, withDesc bool) (*sdcpb.LeafSchema, error) {
 		MustStatements: must,
 		IfFeature:      features,
 		IsState:        !n.Config(),
+		Reference:      references(n),
 	}, nil
 }
 
-// TODO(ticket 05)
-func leafListSchema(n *yang.LeafList, _ bool) (*sdcpb.LeafListSchema, error) {
-	return nil, notImplemented(n, "leaf-list", "05")
+func leafListSchema(n *yang.LeafList, withDesc bool) (*sdcpb.LeafListSchema, error) {
+	t, err := leafType(n, n.Type())
+	if err != nil {
+		return nil, err
+	}
+	must, err := mustStatements(n)
+	if err != nil {
+		return nil, err
+	}
+	features, err := ifFeatures(n)
+	if err != nil {
+		return nil, err
+	}
+	return &sdcpb.LeafListSchema{
+		Name:           n.Name(),
+		Description:    description(n, withDesc),
+		Namespace:      n.Namespace(),
+		Prefix:         n.Module().Prefix(),
+		ModuleName:     n.Module().Name(),
+		Type:           t,
+		Units:          n.Units(),
+		Defaults:       slices.Collect(n.Defaults()),
+		MinElements:    n.MinElements(),
+		MaxElements:    maxElements(n.MaxElements()),
+		IsUserOrdered:  n.OrderedByUser(),
+		MustStatements: must,
+		IfFeature:      features,
+		IsState:        !n.Config(),
+	}, nil
+}
+
+// references returns the paths of the leaves and leaf-lists that have n as the
+// target of their leafref. They begin with the module of the top-level node, which
+// need not be that of the leaf. Clients have never got leafrefs that are members of
+// a union.
+func references(n *yang.Leaf) []string {
+	var paths []string
+	for from := range n.ReferencedBy() {
+		if leafTypeOf(from).BuiltinKind() != yang.BuiltinLeafRef {
+			continue
+		}
+		// nodes of RPCs and notifications are not part of the schema
+		if from.DataPath() == "" {
+			continue
+		}
+		var names []string
+		module := from.Module()
+		for n := from; n != nil; n = n.DataParent() {
+			names = append(names, n.Name())
+			module = n.Module()
+		}
+		names = append(names, module.Name())
+		slices.Reverse(names)
+		paths = append(paths, strings.Join(names, "/"))
+	}
+	return paths
 }

@@ -31,22 +31,17 @@ import (
 // Each ticket removes its lines.
 func TestNotImplemented(t *testing.T) {
 	for name, tt := range map[string]struct{ body, ticket string }{
-		"typedef":       {`typedef t { type string; } leaf a { type t; }`, "05"},
-		"length":        {`leaf a { type string { length "1..2"; } }`, "05"},
-		"pattern":       {`leaf a { type string { pattern "a"; } }`, "05"},
-		"other type":    {`leaf a { type uint8; }`, "05"},
-		"leaf-list":     {`leaf-list a { type string; }`, "05"},
-		"leafref":       {`leaf a { type string; } leaf b { type leafref { path "/a"; } }`, "05"},
 		"choice":        {`choice c { leaf a { type string; } }`, "06"},
 		"must":          {`leaf a { type string; must "true()"; }`, "06"},
 		"if-feature":    {`feature f; leaf a { type string; if-feature f; }`, "06"},
 		"anydata":       {`anydata a;`, "06"},
+		"no target":     {`leaf a { type leafref { path "/b"; } }`, "07"},
 		"not supported": {`leaf a { type string; }`, "07"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			write(t, dir, "m.yang", `module m { yang-version 1.1; namespace "urn:m"; prefix m; `+tt.body+` }`)
-			if tt.ticket == "07" {
+			if name == "not supported" {
 				write(t, dir, "d.yang", `module d { yang-version 1.1; namespace "urn:d"; prefix d;
 					import m { prefix m; } deviation "/m:a" { deviate not-supported; } }`)
 			}
