@@ -65,7 +65,7 @@ var schemaCreateCmd = &cobra.Command{
 
 func init() {
 	schemaCmd.AddCommand(schemaCreateCmd)
-	schemaCreateCmd.Flags().StringArrayVarP(&schemaFiles, "file", "", []string{}, "path to file containing a YANG module")
-	schemaCreateCmd.Flags().StringArrayVarP(&schemaDirs, "dir", "", []string{}, "path to file containing a YANG module dependency")
-	schemaCreateCmd.Flags().StringArrayVarP(&schemaExcludes, "exclude", "", []string{}, "regex of modules names to be excluded")
+	schemaCreateCmd.Flags().StringArrayVarP(&schemaFiles, "file", "", []string{}, "file with a YANG module, or directory with modules, that is part of the schema")
+	schemaCreateCmd.Flags().StringArrayVarP(&schemaDirs, "dir", "", []string{}, "directory, or file in it, that is searched for imports")
+	schemaCreateCmd.Flags().StringArrayVarP(&schemaExcludes, "exclude", "", []string{}, "regular expression for the paths of files that are not part of the schema")
 }

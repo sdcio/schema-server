@@ -43,6 +43,14 @@ schema-store:
   # If this is not set or 0, it defaults to 2
   max-parallel-loads: 2
 
+  # files:       the modules of the device. All of them are part of the schema. A
+  #              directory stands for all .yang files in and below it.
+  # directories: where imports and includes are looked up. A module that is only
+  #              here is not part of the schema, unless a module of the schema
+  #              augments it, deviates it or has a leafref to it.
+  # excludes:    regular expressions for the paths of files that are not part of the
+  #              schema. An import can still use them.
+  # The README has the details.
   schemas:
     - name: sros
       vendor: Nokia

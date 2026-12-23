@@ -12,6 +12,36 @@ make build
 ./bin/schema-server
 ```
 
+## choose the models of a schema
+
+A schema in the configuration, and in a request to create one, has three lists of paths. [schema-server.yaml](schema-server.yaml) has examples.
+
+```yaml
+- name: srl
+  vendor: Nokia
+  version: 23.10.1
+  files:
+    - ./lab/common/yang/srl-23.10.1/srl_nokia/models
+  directories:
+    - ./lab/common/yang/srl-23.10.1/ietf
+  excludes:
+    - .*tools.*
+```
+
+- **`files`** are the modules of the device. All of them are part of the schema. A directory stands for all `.yang` files in and below it.
+- **`directories`** are where imports and includes are looked up. A module that is only there provides types, groupings and identities, but its nodes are not part of the schema. If you want its nodes, list it in `files`.
+- **`excludes`** are regular expressions. They match any part of the path of a file, not the name of the module. An excluded file is not part of the schema.
+
+Some details:
+
+- A module that is only in `directories` becomes part of the schema if a module of the schema augments it, deviates it, or has a leafref to one of its nodes. `excludes` prevents this.
+- If an import needs an excluded file, the file is still used for its types, groupings and identities. Augments and deviations of it are skipped, and a leafref into it has the target type `string`.
+- `directories` are also searched below. If an entry is a file, the directory of that file is searched. The directory of each file in `files` is searched too, but not the directories below it.
+- If `files` has several revisions of a module, the newest one is part of the schema. A module in `files` wins over a newer revision in `directories`.
+- If an import names a revision that is not there, the newest one is used.
+
+If the models have an error, there is no schema, and the message names the files and lines. Exclude the broken file, or exclude it and list a corrected copy in `files`.
+
 ## run the client
 
 ### srl
