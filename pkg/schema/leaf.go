@@ -23,7 +23,11 @@ import (
 )
 
 func (sc *Schema) leafSchema(n *yang.Leaf, withDesc bool) *sdcpb.LeafSchema {
-	def, _ := n.Default()
+	// RFC 7950 section 7.8.2: a default of a key is ignored
+	def := ""
+	if !n.IsKey() {
+		def, _ = n.Default()
+	}
 	return &sdcpb.LeafSchema{
 		Name:           n.Name(),
 		Description:    description(n, withDesc),
