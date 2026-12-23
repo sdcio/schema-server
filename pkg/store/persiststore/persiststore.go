@@ -36,7 +36,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/sdcio/schema-server/pkg/config"
-	"github.com/sdcio/schema-server/pkg/schema"
 	"github.com/sdcio/schema-server/pkg/store"
 	"github.com/sdcio/schema-server/pkg/utils"
 	"github.com/sdcio/schema-server/pkg/yangschema"
@@ -698,7 +697,7 @@ func addPath(rsp *sdcpb.ExpandPathResponse, p *sdcpb.Path, dt sdcpb.DataType, is
 func (s *persistStore) addSchemaElem(wb *badger.WriteBatch, sck store.SchemaKey, path []string, e *sdcpb.SchemaElem) error {
 	// the root has no path, but a key needs one
 	if len(path) == 0 {
-		path = []string{schema.RootName}
+		path = []string{yangschema.RootName}
 	}
 	b, err := proto.Marshal(e)
 	if err != nil {
@@ -794,7 +793,7 @@ func (s *persistStore) getModules(sc store.SchemaKey) ([]string, error) {
 }
 
 func getModules(txn *badger.Txn, sc store.SchemaKey) ([]string, error) {
-	k := buildEntryKey(sc, []string{schema.RootName})
+	k := buildEntryKey(sc, []string{yangschema.RootName})
 	item, err := txn.Get(k)
 	if err != nil {
 		return nil, err
@@ -838,7 +837,7 @@ func (s *persistStore) getSchema(_ context.Context, req *sdcpb.GetSchemaRequest,
 	// key all i.e "root"
 	if lpes := len(pes); lpes == 0 || (lpes == 1 && pes[0] == "") {
 		err = s.db.View(func(txn *badger.Txn) error {
-			k := buildEntryKey(sck, []string{schema.RootName})
+			k := buildEntryKey(sck, []string{yangschema.RootName})
 			item, err := txn.Get(k)
 			if err != nil {
 				return err

@@ -2,9 +2,7 @@ module github.com/sdcio/schema-server
 
 go 1.26.0
 
-replace github.com/openconfig/goyang v1.6.0 => github.com/sdcio/goyang v1.6.2-2
-
-// yang-go has no release yet. Ticket 14 of the migration replaces this.
+// yang-go has no release yet. A release of schema-server needs a tagged version.
 replace github.com/sdcio/yang-go => ../../yang-go-worktrees/schema-server-needs
 
 require (
@@ -15,9 +13,7 @@ require (
 	github.com/grpc-ecosystem/go-grpc-middleware v1.4.0
 	github.com/grpc-ecosystem/go-grpc-prometheus v1.2.0
 	github.com/jellydator/ttlcache/v3 v3.4.1
-	github.com/mitchellh/go-homedir v1.1.0
 	github.com/olekukonko/tablewriter v1.1.5
-	github.com/openconfig/goyang v1.6.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sdcio/logger v0.0.3
 	github.com/sdcio/sdc-protos v0.0.56
