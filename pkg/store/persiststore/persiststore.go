@@ -44,6 +44,7 @@ import (
 const (
 	schemasPrefix       uint8 = 1
 	schemaObjectsPrefix uint8 = 2
+	versionPrefix       uint8 = 3
 	//
 	schemaNameSep = "@"
 )
@@ -87,6 +88,10 @@ func New(ctx context.Context, p string, cfg *config.SchemaPersistStoreCacheConfi
 	s.db, err = s.openDB(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.checkVersion(); err != nil {
+		s.cfn()
+		return nil, errors.Join(err, s.db.Close())
 	}
 	if !readOnly {
 		if err := s.removeStrayNodes(ctx); err != nil {
@@ -556,14 +561,20 @@ OUTER:
 
 			switch rsp.GetSchema().Schema.(type) {
 			case *sdcpb.SchemaElem_Container:
-				p.Elem[len(p.GetElem())-1].Key = make(map[string]string, len(rsp.GetSchema().GetContainer().GetKeys()))
+				keys := rsp.GetSchema().GetContainer().GetKeys()
+				if numValues := numPathElems - (i + 1); numValues < len(keys) {
+					missing := make([]string, 0, len(keys)-numValues)
+					for _, schemaKey := range keys[numValues:] {
+						missing = append(missing, schemaKey.GetName())
+					}
+					return nil, status.Errorf(codes.InvalidArgument, "list %q: missing value for key(s): %s",
+						req.GetPathElement()[i], strings.Join(missing, ", "))
+				}
+				p.Elem[len(p.GetElem())-1].Key = make(map[string]string, len(keys))
 				// assumes keys are sorted by name
-				for _, schemaKey := range rsp.GetSchema().GetContainer().GetKeys() {
+				for _, schemaKey := range keys {
 					p.Elem[len(p.GetElem())-1].Key[schemaKey.GetName()] = req.GetPathElement()[i+1]
 					i++
-					if i >= numPathElems {
-						break OUTER
-					}
 				}
 			case *sdcpb.SchemaElem_Field:
 			case *sdcpb.SchemaElem_Leaflist:
@@ -596,6 +607,10 @@ OUTER:
 
 func (s *persistStore) ExpandPath(ctx context.Context, req *sdcpb.ExpandPathRequest) (*sdcpb.ExpandPathResponse, error) {
 	p := req.GetPath()
+	// a request without a path asks for the root, like one with an empty path
+	if p == nil {
+		p = &sdcpb.Path{}
+	}
 	// does the path exist ?
 	rsp, err := s.GetSchema(ctx, &sdcpb.GetSchemaRequest{
 		Path:   p,
