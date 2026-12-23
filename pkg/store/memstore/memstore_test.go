@@ -1,0 +1,64 @@
+// Copyright 2026 Nokia
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package memstore_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
+
+	"github.com/sdcio/schema-server/pkg/store/memstore"
+)
+
+func TestReloadSchemaAfterFailedReload(t *testing.T) {
+	ctx := context.Background()
+	file := filepath.Join(t.TempDir(), "small.yang")
+	writeModule := func() {
+		t.Helper()
+		module := `module small { namespace "urn:small"; prefix s; leaf value { type string; } }`
+		if err := os.WriteFile(file, []byte(module), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeModule()
+
+	s := memstore.New()
+	sc := &sdcpb.Schema{Name: "small", Vendor: "test", Version: "1.0"}
+	if _, err := s.CreateSchema(ctx, &sdcpb.CreateSchemaRequest{Schema: sc, File: []string{file}}); err != nil {
+		t.Fatalf("CreateSchema() returned unexpected error: %v", err)
+	}
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReloadSchema(ctx, &sdcpb.ReloadSchemaRequest{Schema: sc}); err == nil {
+		t.Fatal("ReloadSchema() expected an error for a missing file, got nil")
+	}
+
+	writeModule()
+	if _, err := s.ReloadSchema(ctx, &sdcpb.ReloadSchemaRequest{Schema: sc}); err != nil {
+		t.Fatalf("ReloadSchema() returned unexpected error: %v", err)
+	}
+	_, err := s.GetSchema(ctx, &sdcpb.GetSchemaRequest{
+		Schema: sc,
+		Path:   &sdcpb.Path{Elem: []*sdcpb.PathElem{{Name: "value"}}},
+	})
+	if err != nil {
+		t.Errorf("GetSchema() after the second reload returned unexpected error: %v", err)
+	}
+}
