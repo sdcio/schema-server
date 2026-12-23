@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package yangschema
+package schema
 
 import (
 	"context"
@@ -31,7 +31,7 @@ func module(name, body string) string {
 		body + ` container ` + name + ` { leaf a { type string; } } }`
 }
 
-func TestCompile_Modules(t *testing.T) {
+func TestNewSchema_Modules(t *testing.T) {
 	const (
 		importLib = `import lib { prefix l; } `
 		usesType  = importLib + `leaf typed { type l:t; }`
@@ -194,12 +194,12 @@ func TestCompile_Modules(t *testing.T) {
 			}
 			// relative paths, so that excludes cannot match the temporary directory
 			t.Chdir(dir)
-			sc, err := Compile(context.Background(), &config.SchemaConfig{
+			sc, err := NewSchema(context.Background(), &config.SchemaConfig{
 				Files: tt.files, Directories: tt.dirs, Excludes: tt.excludes,
 			})
 			if tt.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.err) {
-					t.Fatalf("Compile() error = %v, want %q", err, tt.err)
+					t.Fatalf("NewSchema() error = %v, want %q", err, tt.err)
 				}
 				return
 			}
@@ -231,11 +231,11 @@ func TestCompile_Modules(t *testing.T) {
 
 // The same file can be configured by several paths. It is excluded only if all
 // of them are, because the user lists it by the other one.
-func TestCompile_ExcludeOnePathOfAFile(t *testing.T) {
+func TestNewSchema_ExcludeOnePathOfAFile(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "m.yang", module("m", ""))
 	t.Chdir(dir)
-	sc, err := Compile(context.Background(), &config.SchemaConfig{
+	sc, err := NewSchema(context.Background(), &config.SchemaConfig{
 		Files:       []string{"m.yang", filepath.Join(dir, "m.yang")},
 		Directories: []string{dir},
 		Excludes:    []string{"^/"},

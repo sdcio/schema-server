@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package yangschema
+package schema
 
 import (
 	"context"
@@ -29,8 +29,8 @@ func TestSchema_ToPath(t *testing.T) {
 	}{
 		"SR Linux": {
 			config: &config.SchemaConfig{
-				Files:       []string{"../schema/testdata/srl-latest-yang-models/srl_nokia/models"},
-				Directories: []string{"../schema/testdata/srl-latest-yang-models/ietf"},
+				Files:       []string{"testdata/srl-latest-yang-models/srl_nokia/models"},
+				Directories: []string{"testdata/srl-latest-yang-models/ietf"},
 				Excludes:    []string{".*tools.*"},
 			},
 			paths: []pathTest{
@@ -48,7 +48,7 @@ func TestSchema_ToPath(t *testing.T) {
 			},
 		},
 		"dummy": {
-			config: &config.SchemaConfig{Files: []string{"../schema/testdata/dummy"}},
+			config: &config.SchemaConfig{Files: []string{"testdata/dummy"}},
 			paths: []pathTest{
 				{[]string{"foo"}, "foo"},
 				// The key statement is "k2 k1". The last values can be missing.
@@ -71,7 +71,7 @@ func TestSchema_ToPath(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			sc, err := Compile(context.Background(), tt.config)
+			sc, err := NewSchema(context.Background(), tt.config)
 			if err != nil {
 				t.Fatal(err)
 			}

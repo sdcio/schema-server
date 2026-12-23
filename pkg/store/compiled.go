@@ -21,7 +21,7 @@ import (
 	sdcpb "github.com/sdcio/sdc-protos/sdcpb"
 
 	"github.com/sdcio/schema-server/pkg/config"
-	"github.com/sdcio/schema-server/pkg/yangschema"
+	"github.com/sdcio/schema-server/pkg/schema"
 )
 
 // CompiledSchema is what a store needs from a YANG compiler. It has no types of
@@ -63,7 +63,7 @@ type CompileFunc func(ctx context.Context, cfg *config.SchemaConfig) (CompiledSc
 // Compile is the CompileFunc that the stores use. It has no limit, so load
 // schemas with a Loader.
 func Compile(ctx context.Context, cfg *config.SchemaConfig) (CompiledSchema, error) {
-	sc, err := yangschema.Compile(ctx, cfg)
+	sc, err := schema.NewSchema(ctx, cfg)
 	if err != nil {
 		// not sc, a nil *Schema would be a non-nil interface
 		return nil, err

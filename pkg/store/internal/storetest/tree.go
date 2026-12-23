@@ -322,7 +322,7 @@ func testConditions(t *testing.T, newStore NewStore) {
 }
 
 // The protobuf has no kind for anydata and anyxml, so they are containers
-// without children, as before.
+// without children.
 func testAnydata(t *testing.T, newStore NewStore) {
 	s := newStoreWith(t, newStore, map[string]string{
 		"m.yang": `module m { yang-version 1.1; namespace "urn:m"; prefix m;

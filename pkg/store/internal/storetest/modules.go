@@ -24,7 +24,7 @@ import (
 )
 
 // testModules has files, directories and excludes in one request. The rules for
-// each of them are tested in yangschema.
+// each of them are tested in pkg/schema.
 func testModules(t *testing.T, newStore NewStore) {
 	dir := WriteModules(t, map[string]string{
 		"files/main.yang": `module main {

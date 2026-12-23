@@ -12,9 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package yangschema compiles YANG with yang-go and maps the result to the
-// current protobuf. It is the only package that knows both, and phase 2 of the
-// migration deletes the mapping.
+// Package schema compiles YANG with yang-go and maps the result to the protobuf.
+// It is the only package that knows both.
 //
 //	modules.go      which files are part of the schema
 //	type.go         types of leaves
@@ -28,7 +27,7 @@
 //	lookup.go       the node at a path, all nodes
 //	paths.go        lists of nodes and path functions
 //	diagnostics.go  errors and warnings of the compiler
-package yangschema
+package schema
 
 import (
 	"context"
@@ -45,8 +44,8 @@ import (
 // RootName is the name of the root node, whose children are the modules.
 const RootName = "__root__"
 
-// Schema implements store.CompiledSchema. It is not changed after Compile, so it
-// needs no lock.
+// Schema implements store.CompiledSchema. It does not change after NewSchema, so
+// it needs no lock.
 type Schema struct {
 	config *config.SchemaConfig
 	// modules are the implemented ones, in the order in which a name is looked up
@@ -55,8 +54,8 @@ type Schema struct {
 	hidden map[yang.Node]hiddenBy
 }
 
-// Compile compiles the modules of cfg, which it does not change.
-func Compile(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
+// NewSchema compiles the modules of cfg, which it does not change.
+func NewSchema(ctx context.Context, cfg *config.SchemaConfig) (*Schema, error) {
 	log := logger.FromContext(ctx).WithValues(
 		"schema-name", cfg.Name,
 		"schema-vendor", cfg.Vendor,

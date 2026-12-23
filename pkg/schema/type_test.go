@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package yangschema
+package schema
 
 import (
 	"context"
@@ -37,7 +37,7 @@ func TestIdentities_Revisions(t *testing.T) {
 		write(t, imports, "ids@"+year+"-01-01.yang", `module ids { yang-version 1.1; namespace "urn:ids"; prefix i`+year+`;
 			import base { prefix b; } revision `+year+`-01-01; identity one { base b:base; } identity in-`+year+` { base b:base; } }`)
 	}
-	sc, err := Compile(context.Background(), &config.SchemaConfig{
+	sc, err := NewSchema(context.Background(), &config.SchemaConfig{
 		Files: []string{filepath.Join(files, "m.yang"), filepath.Join(files, "n.yang")}, Directories: []string{imports},
 	})
 	if err != nil {

@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package yangschema
+package schema
 
 import (
 	"context"
@@ -38,7 +38,7 @@ func compileLogged(t *testing.T, modules map[string]string, verbosity int) ([]st
 	add := func(prefix, args string) { lines = append(lines, strings.ReplaceAll(args, dir, "DIR")) }
 	log := logr.New(funcr.New(add, funcr.Options{Verbosity: verbosity}).GetSink())
 	ctx := logger.IntoContext(context.Background(), log)
-	_, err := Compile(ctx, &config.SchemaConfig{Name: "test", Files: []string{dir}})
+	_, err := NewSchema(ctx, &config.SchemaConfig{Name: "test", Files: []string{dir}})
 	return lines, err
 }
 
@@ -52,7 +52,7 @@ func linesWith(lines []string, text string) []string {
 	return found
 }
 
-func TestCompile_Warnings(t *testing.T) {
+func TestNewSchema_Warnings(t *testing.T) {
 	modules := map[string]string{"m.yang": `module m { yang-version 1.1; namespace "urn:m"; prefix m;
 		list a { config false; }
 		list b { config false; }
@@ -84,7 +84,7 @@ func TestCompile_Warnings(t *testing.T) {
 	}
 }
 
-func TestCompile_ManyErrors(t *testing.T) {
+func TestNewSchema_ManyErrors(t *testing.T) {
 	const count = 3000
 	modules := map[string]string{}
 	for _, name := range []string{"a", "b"} {
@@ -97,7 +97,7 @@ func TestCompile_ManyErrors(t *testing.T) {
 	}
 	lines, err := compileLogged(t, modules, 0)
 	if err == nil {
-		t.Fatal("Compile() succeeded")
+		t.Fatal("NewSchema() succeeded")
 	}
 	if got := sentSize(err.Error()); got > maxErrorSize {
 		t.Errorf("the error is sent with %d bytes, the limit is %d", got, maxErrorSize)
@@ -123,12 +123,12 @@ func TestCompile_ManyErrors(t *testing.T) {
 	}
 }
 
-func TestCompile_LongMessage(t *testing.T) {
+func TestNewSchema_LongMessage(t *testing.T) {
 	_, err := compileLogged(t, map[string]string{
 		"m.yang": `module m { yang-version 1.1; namespace "urn:m"; prefix m; leaf a { type ` + strings.Repeat("x", 20000) + `; } }`,
 	}, 0)
 	if err == nil {
-		t.Fatal("Compile() succeeded")
+		t.Fatal("NewSchema() succeeded")
 	}
 	if got := err.Error(); len(got) > 1000 || !strings.HasSuffix(got, "... (unknown_type)") {
 		t.Errorf("error with %d bytes = %.100q", len(got), got)
